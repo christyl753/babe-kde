@@ -1,0 +1,18 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "couple@toietmoi.local",
+                "Name": "Toi & moi"
+            }
+        ],
+        "Category": "Plasma Theme",
+        "Description": "Thème KDE Plasma 6 romantique et éditorial — Toi & moi · Notre petit univers",
+        "EnabledByDefault": true,
+        "Id": "ToiEtMoi",
+        "License": "MIT",
+        "Name": "Toi & moi · Notre petit univers",
+        "Version": "1.0.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

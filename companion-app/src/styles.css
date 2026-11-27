@@ -1,0 +1,270 @@
+:root {
+  --bg-deep: #1b171e;
+  --bg-card: rgba(34, 29, 38, 0.94);
+  --bg-card-elevated: #27212b;
+  --border-subtle: rgba(242, 184, 204, 0.16);
+  --accent-pink: #f2b8cc;
+  --accent-pink-hover: #f8c8d9;
+  --text-primary: #faf5f7;
+  --text-secondary: #b5a4ae;
+  --text-muted: #9a8b94;
+  --font-serif: "Playfair Display", Georgia, serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: radial-gradient(circle at 82% 55%, #694f5d 0%, #3b2b36 45%, #201923 100%);
+  color: var(--text-primary);
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea {
+  font-family: inherit;
+}
+
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Barre supérieure de bascule : PWA Mobile Compagnon <-> Simulateur Bureau KDE Live */
+.top-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 24px;
+  background: rgba(24, 19, 27, 0.88);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border-subtle);
+  z-index: 40;
+}
+
+.brand-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.heart-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--accent-pink);
+  color: #231a22;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+}
+
+.mode-switcher {
+  display: flex;
+  gap: 8px;
+  background: #231d27;
+  padding: 4px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+}
+
+.mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 8px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.mode-btn.active {
+  background: var(--accent-pink);
+  color: #231a22;
+  font-weight: 600;
+}
+
+/* Vue PWA Mobile Compagnon */
+.mobile-container {
+  max-width: 480px;
+  width: 100%;
+  margin: 24px auto;
+  padding: 0 16px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.glass-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 24px;
+  padding: 24px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+
+.plush-card {
+  background: linear-gradient(155deg, #7b616e 0%, #644b58 52%, #483540 100%);
+  border: 1px solid rgba(255, 228, 238, 0.24);
+  border-radius: 26px;
+  padding: 26px;
+  box-shadow: 0 22px 55px rgba(0, 0, 0, 0.35);
+}
+
+.kicker {
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #decdd6;
+  font-weight: 500;
+}
+
+.serif-title {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  color: var(--text-primary);
+}
+
+.pink-btn {
+  background: var(--accent-pink);
+  color: #231a22;
+  border: none;
+  border-radius: 13px;
+  padding: 13px 22px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.pink-btn:hover {
+  background: var(--accent-pink-hover);
+}
+
+.pink-btn:active {
+  transform: scale(0.98);
+}
+
+.secondary-btn {
+  background: #2c2430;
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.input-field,
+.textarea-field {
+  width: 100%;
+  background: #1b161f;
+  border: 1px solid rgba(242, 184, 204, 0.22);
+  border-radius: 14px;
+  padding: 13px 16px;
+  color: var(--text-primary);
+  font-size: 14px;
+  outline: none;
+}
+
+.input-field:focus,
+.textarea-field:focus {
+  border-color: var(--accent-pink);
+}
+
+.textarea-field {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  line-height: 1.45;
+  min-height: 135px;
+  resize: vertical;
+}
+
+/* Simulateur Bureau KDE Plasma 6 (Maquettes 01, 02, 03) */
+.kde-desktop-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 36px 52px 20px;
+  position: relative;
+  overflow: hidden;
+}
+
+.kde-top-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 24px;
+}
+
+.kde-main-grid {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 42px;
+  align-items: stretch;
+  max-width: 1440px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.oval-photo-frame {
+  width: 215px;
+  height: 274px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 232, 240, 0.34);
+  background: rgba(82, 60, 72, 0.55);
+  margin: 14px auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  overflow: hidden;
+  position: relative;
+  cursor: pointer;
+}
+
+.oval-photo-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.kde-panel-dock {
+  margin-top: 28px;
+  height: 54px;
+  background: rgba(24, 20, 27, 0.94);
+  border: 1px solid rgba(242, 184, 204, 0.16);
+  border-radius: 16px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+@media (max-width: 1024px) {
+  .kde-main-grid {
+    grid-template-columns: 1fr;
+  }
+  .kde-desktop-stage {
+    padding: 20px;
+  }
+}

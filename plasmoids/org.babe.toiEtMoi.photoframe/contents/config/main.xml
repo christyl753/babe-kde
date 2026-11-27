@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+      http://www.kde.org/standards/kcfg/1.0/kcfg.xsd" >
+  <kcfgfile name=""/>
+  <group name="General">
+    <entry name="slideshowIntervalSec" type="Int">
+      <default>15</default>
+    </entry>
+    <entry name="autoPlaySlideshow" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="cardKicker" type="String">
+      <default>LE PLUS BEAU DU DÉCOR</default>
+    </entry>
+    <entry name="cardTitle" type="String">
+      <default>Nous, tout simplement.</default>
+    </entry>
+    <entry name="cardSubtitle" type="String">
+      <default>Notre petit coin à nous.</default>
+    </entry>
+    <entry name="googlePhotosSharedUrl" type="String">
+      <default></default>
+    </entry>
+    <entry name="localAlbumFolder" type="String">
+      <default>~/Images/Nos souvenirs</default>
+    </entry>
+  </group>
+</kcfg>

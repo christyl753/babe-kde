@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "couple@toietmoi.local",
+                "Name": "Toi & moi"
+            }
+        ],
+        "Category": "Graphics",
+        "Description": "Cadre photo diaporama et album personnel synchronisé (App mobile, Google Photos & dossier local) — Nous, tout simplement",
+        "Icon": "view-media-visualization",
+        "Id": "org.babe.toiEtMoi.photoframe",
+        "License": "MIT",
+        "Name": "Cadre Photo & Album · Toi & moi",
+        "Version": "1.0.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

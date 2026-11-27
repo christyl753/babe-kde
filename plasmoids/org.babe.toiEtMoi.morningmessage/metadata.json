@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "couple@toietmoi.local",
+                "Name": "Toi & moi"
+            }
+        ],
+        "Category": "Online Services",
+        "Description": "Messages personnalisés dès le matin envoyés depuis le téléphone — Le mot de ce matin · Toi & moi",
+        "Icon": "mail-love",
+        "Id": "org.babe.toiEtMoi.morningmessage",
+        "License": "MIT",
+        "Name": "Messages du Matin · Toi & moi",
+        "Version": "1.0.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "couple@toietmoi.local",
+                "Name": "Toi & moi"
+            }
+        ],
+        "Category": "Multimedia",
+        "Description": "Mini-lecteur musical 'Votre playlist à deux' compatible Elisa / MPRIS2 — Toi & moi",
+        "Icon": "applications-multimedia",
+        "Id": "org.babe.toiEtMoi.music",
+        "License": "MIT",
+        "Name": "Lecteur Musical · Toi & moi",
+        "Version": "1.0.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

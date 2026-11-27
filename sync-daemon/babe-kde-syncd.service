@@ -1,0 +1,14 @@
+[Unit]
+Description=Démon de synchronisation KDE Plasma 6 "Toi & moi · Notre petit univers"
+After=graphical-session.target network-online.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/.local/share/babe-kde/bin/babe_kde_syncd.py
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=graphical-session.target

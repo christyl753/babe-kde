@@ -1,0 +1,10 @@
+node_modules/
+companion-app/node_modules/
+companion-app/dist/
+__pycache__/
+*.pyc
+.DS_Store
+*.tmp
+sim.ndjson
+sim.err
+postman/.dependencies/

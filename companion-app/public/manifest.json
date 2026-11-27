@@ -1,0 +1,16 @@
+{
+  "name": "Toi & moi · Notre petit univers",
+  "short_name": "Toi & moi",
+  "description": "Application compagnon pour envoyer le mot de ce matin et vos photos souvenirs sur le bureau KDE Plasma 6.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1B171E",
+  "theme_color": "#F2B8CC",
+  "icons": [
+    {
+      "src": "/heart-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

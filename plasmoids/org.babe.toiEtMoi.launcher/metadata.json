@@ -1,0 +1,22 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "couple@toietmoi.local",
+                "Name": "Toi & moi"
+            }
+        ],
+        "Category": "Application Launchers",
+        "Description": "Menu d'applications KDE Plasma 6 avec cadre photo personnel et raccourcis essentiels — Toi & moi",
+        "Icon": "emblem-favorite-symbolic",
+        "Id": "org.babe.toiEtMoi.launcher",
+        "License": "MIT",
+        "Name": "Menu KDE · Toi & moi",
+        "Version": "1.0.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [
+        "org.kde.plasma.launchermenu"
+    ]
+}

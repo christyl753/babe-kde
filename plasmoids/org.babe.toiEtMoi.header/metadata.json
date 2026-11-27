@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "couple@toietmoi.local",
+                "Name": "Toi & moi"
+            }
+        ],
+        "Category": "Date and Time",
+        "Description": "En-tête éditorial 'Un peu de nous, partout.' et grande horloge avec message selon le moment de la journée",
+        "Icon": "preferences-system-time",
+        "Id": "org.babe.toiEtMoi.header",
+        "License": "MIT",
+        "Name": "En-tête & Horloge · Toi & moi",
+        "Version": "1.0.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

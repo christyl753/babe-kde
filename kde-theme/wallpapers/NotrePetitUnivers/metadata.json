@@ -1,0 +1,13 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Toi & moi"
+            }
+        ],
+        "Description": "Fond d'écran velouté prune et rose poudré — Notre petit univers",
+        "Id": "NotrePetitUnivers",
+        "License": "MIT",
+        "Name": "Toi & moi · Notre petit univers"
+    }
+}
