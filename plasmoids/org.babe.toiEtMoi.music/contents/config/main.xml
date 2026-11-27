@@ -14,5 +14,8 @@
     <entry name="playerTagline" type="String">
       <default>Une bande-son pour nous.</default>
     </entry>
+    <entry name="onlyOnFirstDesktop" type="Bool">
+      <default>true</default>
+    </entry>
   </group>
 </kcfg>

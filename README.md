@@ -1,10 +1,10 @@
-# ♡ Toi & moi · Notre petit univers — Environnement KDE Plasma 6 & App Compagnon
+# ♡ Toi & moi · Notre petit univers — Environnement KDE Plasma 6
 
-Un environnement de bureau complet pour **KDE Plasma 6** (optimisé et testé pour **Nobara Linux / Fedora KDE**) reproduisant fidèlement le design éditorial des maquettes **« Toi & moi · Notre petit univers »**, accompagné de son **démon de synchronisation** et de sa **Web App / PWA Mobile compagnon** permettant d'envoyer des **messages personnalisés dès le matin** et de partager un **diaporama / album photo** (Album perso mobile, **Google Photos** et dossier local `~/Images/Nos souvenirs`).
+Environnement complet et sur mesure pour **KDE Plasma 6** (optimisé pour **Nobara Linux / Fedora KDE**), conçu pour reproduire au pixel près les maquettes **« Toi & moi · Notre petit univers »**, sans éléments parasites ni fausses intégrations.
 
 ---
 
-## ✨ Aperçu des Maquettes & Composants
+## ✨ Aperçu des Maquettes de Référence
 
 | Maquette 01 — Menu KDE · Toi & moi | Maquette 02 — Bureau KDE · Notre petit univers | Maquette 03 — Messages du matin |
 | :---: | :---: | :---: |
@@ -12,53 +12,36 @@ Un environnement de bureau complet pour **KDE Plasma 6** (optimisé et testé po
 
 ---
 
-## 🧩 Ce qui est inclus dans ce dépôt
+## 🧩 Architecture Refondue
 
-1. **5 Plasmoids natifs KDE Plasma 6 (`plasmoids/`)** :
-   - `org.babe.toiEtMoi.launcher` : **Menu d'applications KDE « Toi & moi »** avec bouton cœur rose dans le dock, cadre photo ovale à gauche (*« Votre photo préférée, ici »*), recherche d'applications, grille des favoris (*Firefox, Dolphin, Konsole, Elisa, Gwenview, Réglages*), accès rapide à *Nos souvenirs* et boutons de session Plasma (*Verrouiller, Veille, Éteindre*).
-   - `org.babe.toiEtMoi.photoframe` : **Cadre Photo Diaporama & Album Perso** (*« LE PLUS BEAU DU DÉCOR — Nous, tout simplement. »*) avec lecture/pause du diaporama, légendes personnalisées et galerie modale plein écran filtrable par source (*App Mobile*, *Google Photos*, *Dossier Images*).
-   - `org.babe.toiEtMoi.morningmessage` : **Widget « Le mot de ce matin » & « Relier nos appareils »** affichant le message quotidien envoyé depuis le téléphone, l'historique *« Tous les messages »* et le QR Code d'appairage.
-   - `org.babe.toiEtMoi.header` : **En-tête éditorial** (*« Un peu de nous, partout. »*) + grande horloge avec sous-titre dynamique selon le moment de la journée.
-   - `org.babe.toiEtMoi.music` : **Mini-lecteur musical** (*« Votre playlist à deux — Elisa »*) connecté à `playerctl` / MPRIS2.
-2. **Thème KDE Plasma 6 (`kde-theme/`)** :
-   - Jeu de couleurs `ToiEtMoi.colors`, fond d'écran 4K velouté prune/rose poudré `NotrePetitUnivers` et script d'agencement automatique `apply-layout.js`.
-3. **Démon de synchronisation (`sync-daemon/`)** :
-   - Service utilisateur `babe-kde-syncd` (API locale port `8765` + pont Cloud Supabase + extracteur d'album partagé **Google Photos** + surveillance de `~/Images/Nos souvenirs`).
-   - Gestion des **messages programmés** pour le réveil (ex. écrit la veille, affiché à `07:30` avec notification KDE).
-4. **Application Mobile Compagnon & Simulateur KDE Live (`companion-app/`)** :
-   - PWA React/TypeScript permettant d'écrire ou programmer le mot du matin, d'envoyer des photos souvenirs, de lier un album partagé Google Photos, et de prévisualiser le bureau KDE en direct dans le navigateur.
+1. **6 Plasmoids natifs KDE Plasma 6 (`plasmoids/`)** avec moteur d'icônes vectorielles fines (`VectorIcon.qml`) et mise à l'échelle responsive multi-résolution :
+   - `org.babe.toiEtMoi.launcher` : **Menu KDE « Toi & moi »** ouvrable à la fois au clic sur le cœur rose **et via la touche Windows (`Meta` / `Super`)**. Affiche la vraie photo préférée choisie (sans diaporama forcé), les 6 essentiels détectés sur le système (Brave/Firefox, Dolphin, Konsole, VLC/Elisa, Gwenview, Réglages), le catalogue réel de toutes les applications installées sur Linux, l'accès à `~/Images/Nos souvenirs` et les actions de session Plasma.
+   - `org.babe.toiEtMoi.dock` : **Barre Dock inférieure flottante** fidèle aux maquettes 02 & 03 (raccourcis vectoriels avec indicateur rose de fenêtre active, sélecteur central **« 01 Notre espace | 02 »** relié à KWin, statut réseau/volume PipeWire/batterie, horloge 24h française et bouton Afficher le bureau).
+   - `org.babe.toiEtMoi.header` : **En-tête éditorial** (*« Un peu de nous, partout. »* en `Playfair Display`) + grande horloge alignée sur la colonne droite.
+   - `org.babe.toiEtMoi.morningmessage` : **« Le mot de ce matin »** & **« Relier nos appareils »** avec historique et vrai QR code natif KDE (`org.kde.prison`).
+   - `org.babe.toiEtMoi.photoframe` : **« LE PLUS BEAU DU DÉCOR — Nous, tout simplement. »** synchronisé directement avec `~/Images/Nos souvenirs`.
+   - `org.babe.toiEtMoi.music` : **Mini-lecteur musical** connecté en direct à MPRIS2 / `playerctl`.
+2. **Organisation en 2 Bureaux Virtuels KWin** :
+   - **Bureau `01 · Notre espace`** : dédié au tableau de bord éditorial (anciens widgets tiers et icônes du bureau masqués proprement sans toucher à tes fichiers dans `~/Bureau`).
+   - **Bureau `02`** : espace de travail épuré libre de tout widget pour tes fenêtres et projets.
+3. **Thème KDE Plasma 6 complet (`kde-theme/`)** :
+   - Vrai thème SVG `ToiEtMoi` (`widgets/panel-background.svg`, `dialogs/background.svg`, `plasmarc`), palette `ToiEtMoi.colors`, fond 4K `NotrePetitUnivers` et téléchargement automatique de la police **Playfair Display**.
+4. **Démon local autonome & Web App Mobile Compagnon (`sync-daemon/` + `companion-app/`)** :
+   - `babe-kde-syncd` (100 % bibliothèque standard Python 3, zéro dépendance cloud inutile) sert directement la PWA mobile compilée et l'API locale sur `http://<IP_PC>:8765` (Wi-Fi local ou Tailscale) et délivre à l'heure prévue les mots du matin programmés.
 
 ---
 
-## 🚀 Installation rapide sur Nobara Linux (Fedora KDE Plasma 6)
-
-Sur ton système **Nobara Linux (KDE Plasma 6)**, ouvre un terminal et exécute :
+## 🚀 Installation en une seule commande (Nobara / Fedora KDE Plasma 6)
 
 ```bash
-git clone https://github.com/christyl753/babe-kde.git
-cd babe-kde
-chmod +x scripts/install-kde.sh
+chmod +x scripts/install-kde.sh scripts/uninstall-kde.sh scripts/configure-plasma-exact.py
 ./scripts/install-kde.sh
 ```
 
-### Appliquer la disposition complète du bureau (optionnel)
+Le script installe les polices, le thème SVG, les 6 plasmoids, compile l'application mobile, démarre le service `babe-kde-syncd`, nettoie l'ancien agencement et verrouille automatiquement le cadrage exact selon la résolution de ton écran.
 
-Pour placer automatiquement tous les widgets et configurer la barre inférieure flottante :
-
-```bash
-qdbus-qt6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$(cat kde-theme/layout-script/apply-layout.js)"
-```
-
-Ou ajoute-les manuellement : **Clic droit sur le bureau → Entrer en mode édition → Ajouter des composants graphiques → Recherche « Toi & moi »**.
-
----
-
-## 📱 Lancer l'Application Mobile Compagnon (et le Simulateur Live)
+### Désinstallation
 
 ```bash
-cd companion-app
-npm install
-npm run dev
+./scripts/uninstall-kde.sh
 ```
-
-Ouvre ensuite `http://localhost:5173` (ou l'adresse IP locale de ton PC Nobara depuis un téléphone sur le même Wi-Fi, ou déploie `companion-app` sur Vercel/Netlify/Cloudflare Pages avec `supabase/schema.sql`).

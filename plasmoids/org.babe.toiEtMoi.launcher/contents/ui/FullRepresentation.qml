@@ -9,38 +9,90 @@ import org.kde.plasma.plasma5support as P5Support
 Item {
     id: menuRoot
 
+    property bool isMenuOpen: false
     property string favoritePhotoUrl: ""
-    property var syncedPhotos: []
     property string activeTab: "favorites" // "favorites" | "all"
     property string searchQuery: ""
-    property int currentSlideIndex: 0
+
+    // Applications détectées dynamiquement sur le système Linux / Nobara
+    property string detectedBrowserName: "Firefox"
+    property string detectedBrowserCmd: "firefox"
+    property string detectedMusicName: "Elisa"
+    property string detectedMusicCmd: "elisa"
+    property string detectedPhotoName: "Gwenview"
+    property string detectedPhotoCmd: "gwenview"
+    property var systemApps: []
 
     signal closeRequested()
+    signal favoritePhotoSelected(string fileUrl)
+
+    onIsMenuOpenChanged: {
+        if (isMenuOpen) {
+            searchInput.text = "";
+            menuRoot.searchQuery = "";
+            menuRoot.activeTab = "favorites";
+            focusTimer.restart();
+        }
+    }
+
+    Timer {
+        id: focusTimer
+        interval: 60
+        repeat: false
+        onTriggered: searchInput.forceActiveFocus()
+    }
 
     P5Support.DataSource {
         id: executable
         engine: "executable"
         connectedSources: []
         onNewData: function(source, data) {
-            disconnectSource(source)
+            if (source.indexOf("BABE_SCAN_APPS") !== -1) {
+                var out = (data["stdout"] || "").trim();
+                if (out.length > 0) {
+                    try {
+                        var parsed = JSON.parse(out);
+                        if (parsed.browser) {
+                            menuRoot.detectedBrowserName = parsed.browser.name;
+                            menuRoot.detectedBrowserCmd = parsed.browser.cmd;
+                        }
+                        if (parsed.music) {
+                            menuRoot.detectedMusicName = parsed.music.name;
+                            menuRoot.detectedMusicCmd = parsed.music.cmd;
+                        }
+                        if (parsed.photo) {
+                            menuRoot.detectedPhotoName = parsed.photo.name;
+                            menuRoot.detectedPhotoCmd = parsed.photo.cmd;
+                        }
+                        if (parsed.apps) {
+                            menuRoot.systemApps = parsed.apps;
+                        }
+                    } catch (e) {
+                        console.warn("ToiEtMoi Launcher: erreur lecture catalogue apps", e);
+                    }
+                }
+            }
+            disconnectSource(source);
         }
         function exec(cmd) {
-            connectSource(cmd)
+            connectSource(cmd);
         }
     }
 
-    // Rotation douce du diaporama dans l'ovale du menu si plusieurs photos sont présentes
-    Timer {
-        interval: 12000
-        running: Plasmoid.configuration.useSlideshowInMenu && menuRoot.syncedPhotos.length > 1
-        repeat: true
-        onTriggered: {
-            menuRoot.currentSlideIndex = (menuRoot.currentSlideIndex + 1) % menuRoot.syncedPhotos.length
-            var item = menuRoot.syncedPhotos[menuRoot.currentSlideIndex]
-            if (item && item.localPath) {
-                menuRoot.favoritePhotoUrl = "file://" + item.localPath
-            }
-        }
+    function scanSystemApplications() {
+        var scriptPath = Qt.resolvedUrl("../scripts/scan_apps.py").toString().replace("file://", "");
+        executable.exec("python3 \"" + scriptPath + "\" # BABE_SCAN_APPS");
+    }
+
+    Component.onCompleted: {
+        scanSystemApplications();
+    }
+
+    function persistFavoritePhoto(fileUrl) {
+        menuRoot.favoritePhotoSelected(fileUrl);
+        var scriptPath = Qt.resolvedUrl("../scripts/save_favorite.py").toString().replace("file://", "");
+        var escaped = fileUrl.replace(/'/g, "'\\''");
+        executable.exec("python3 \"" + scriptPath + "\" '" + escaped + "'");
     }
 
     FileDialog {
@@ -48,39 +100,64 @@ Item {
         title: "Choisir votre photo préférée"
         nameFilters: ["Images (*.png *.jpg *.jpeg *.webp)"]
         onAccepted: {
-            menuRoot.favoritePhotoUrl = selectedFile.toString()
-            Plasmoid.configuration.favoritePhotoPath = selectedFile.toString()
+            menuRoot.persistFavoritePhoto(selectedFile.toString());
         }
     }
 
-    // Modèle des 6 applications favorites (Maquette 01) + applications complémentaires pour "Toutes les applications"
-    property var favoriteApps: [
-        { title: "Navigateur", subtitle: "Firefox", command: "firefox", iconSymbol: "🌐", accentColor: "#C5B4E3", isFavorite: true },
-        { title: "Fichiers", subtitle: "Dolphin", command: "dolphin", iconSymbol: "📁", accentColor: "#E8C187", isFavorite: true },
-        { title: "Terminal", subtitle: "Konsole", command: "konsole", iconSymbol: ">_", accentColor: "#A3D9B8", isFavorite: true },
-        { title: "Musique", subtitle: "Elisa", command: "elisa", iconSymbol: "♫", accentColor: "#F2B8CC", isFavorite: true },
-        { title: "Photos", subtitle: "Gwenview", command: "gwenview", iconSymbol: "🖼", accentColor: "#A7C7E7", isFavorite: true },
-        { title: "Réglages", subtitle: "Système", command: "systemsettings", iconSymbol: "🎛", accentColor: "#DCD2D8", isFavorite: true },
-        { title: "Éditeur", subtitle: "Kate", command: "kate", iconSymbol: "✎", accentColor: "#F2B8CC", isFavorite: false },
-        { title: "Moniteur", subtitle: "Système KDE", command: "plasma-systemmonitor", iconSymbol: "📈", accentColor: "#A3D9B8", isFavorite: false },
-        { title: "Capture", subtitle: "Spectacle", command: "spectacle", iconSymbol: "📷", accentColor: "#C5B4E3", isFavorite: false }
-    ]
+    function favoriteCards() {
+        return [
+            { title: "Navigateur", subtitle: menuRoot.detectedBrowserName, command: menuRoot.detectedBrowserCmd, iconName: "globe", accentColor: "#C5B4E3" },
+            { title: "Fichiers", subtitle: "Dolphin", command: "dolphin", iconName: "folder", accentColor: "#E8C187" },
+            { title: "Terminal", subtitle: "Konsole", command: "konsole", iconName: "terminal", accentColor: "#A3D9B8" },
+            { title: "Musique", subtitle: menuRoot.detectedMusicName, command: menuRoot.detectedMusicCmd, iconName: "music", accentColor: "#F2B8CC" },
+            { title: "Photos", subtitle: menuRoot.detectedPhotoName, command: menuRoot.detectedPhotoCmd, iconName: "image", accentColor: "#A7C7E7" },
+            { title: "Réglages", subtitle: "Système", command: "systemsettings", iconName: "sliders", accentColor: "#DCD2D8" }
+        ];
+    }
 
-    function filteredApps() {
-        var list = [];
+    function filteredSystemApps() {
         var q = menuRoot.searchQuery.trim().toLowerCase();
-        for (var i = 0; i < favoriteApps.length; i++) {
-            var app = favoriteApps[i];
-            if (q.length > 0) {
-                if (app.title.toLowerCase().indexOf(q) !== -1 || app.subtitle.toLowerCase().indexOf(q) !== -1) {
-                    list.push(app);
-                }
-            } else if (menuRoot.activeTab === "all" || app.isFavorite) {
-                list.push(app);
+        if (q.length === 0) {
+            return menuRoot.systemApps;
+        }
+        var res = [];
+        for (var i = 0; i < menuRoot.systemApps.length; i++) {
+            var a = menuRoot.systemApps[i];
+            if (a.title.toLowerCase().indexOf(q) !== -1 || a.subtitle.toLowerCase().indexOf(q) !== -1 || a.desktopId.toLowerCase().indexOf(q) !== -1) {
+                res.push(a);
             }
         }
-        return list;
+        return res;
     }
+
+    function launchDesktopApp(desktopId) {
+        executable.exec("nohup gtk-launch \"" + desktopId + "\" >/dev/null 2>&1 &");
+        menuRoot.closeRequested();
+    }
+
+    function launchShellCmd(cmd) {
+        executable.exec("nohup sh -c " + JSON.stringify(cmd) + " >/dev/null 2>&1 &");
+        menuRoot.closeRequested();
+    }
+
+    function launchFirstResult() {
+        if (menuRoot.searchQuery.trim().length > 0 || menuRoot.activeTab === "all") {
+            var list = menuRoot.filteredSystemApps();
+            if (list.length > 0) {
+                launchDesktopApp(list[0].desktopId);
+            }
+        } else {
+            var favs = menuRoot.favoriteCards();
+            if (favs.length > 0) {
+                launchShellCmd(favs[0].command);
+            }
+        }
+    }
+
+    readonly property string serifFont: Qt.fontFamilies().indexOf("Playfair Display") !== -1
+        ? "Playfair Display"
+        : (Qt.fontFamilies().indexOf("C059") !== -1 ? "C059" : "Noto Serif")
+    readonly property bool showingAllOrSearch: menuRoot.activeTab === "all" || menuRoot.searchQuery.trim().length > 0
 
     Rectangle {
         anchors.fill: parent
@@ -95,10 +172,10 @@ Item {
             spacing: 26
 
             // =================================================================
-            // COLONNE GAUCHE : "NOTRE ESPACE — Toi & moi" (Maquette 01)
+            // COLONNE GAUCHE : "NOTRE ESPACE — Toi & moi" (Maquettes 01 & 02)
             // =================================================================
             Rectangle {
-                Layout.preferredWidth: 264
+                Layout.preferredWidth: 262
                 Layout.fillHeight: true
                 radius: 20
                 border.color: "#6E5462"
@@ -113,9 +190,9 @@ Item {
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 24
-                    spacing: 14
+                    spacing: 12
 
-                    // En-tête : NOTRE ESPACE + Cœur
+                    // En-tête : NOTRE ESPACE + Cœur vectoriel fin
                     RowLayout {
                         Layout.fillWidth: true
                         Text {
@@ -127,29 +204,35 @@ Item {
                             color: "#DECBD4"
                         }
                         Item { Layout.fillWidth: true }
-                        Text {
-                            text: "♡"
-                            font.pixelSize: 20
+                        VectorIcon {
+                            width: 20
+                            height: 20
+                            name: "heart"
                             color: "#F2B8CC"
+                            strokeWidth: 1.7
                         }
                     }
 
-                    Item { Layout.preferredHeight: 6 }
+                    Item { Layout.fillHeight: true }
 
-                    // Cadre Ovale Photo Préférée
+                    // Cadre Ovale Photo Préférée (sans diaporama parasite)
                     Item {
                         Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: 205
-                        Layout.preferredHeight: 275
+                        Layout.preferredWidth: 202
+                        Layout.preferredHeight: 268
 
                         Rectangle {
                             id: ovalFrame
                             anchors.fill: parent
                             radius: width / 2
                             color: "#523C48"
-                            border.color: "#8A6D7B"
+                            border.color: ovalHover.containsMouse ? "#C9A5B5" : "#8A6D7B"
                             border.width: 1.2
                             clip: true
+
+                            Behavior on border.color {
+                                ColorAnimation { duration: 150 }
+                            }
 
                             Image {
                                 id: favPhoto
@@ -161,26 +244,19 @@ Item {
                                 asynchronous: true
                             }
 
-                            // État par défaut ("Votre photo préférée, ici. — À PERSONNALISER")
+                            // État fidèle à la Maquette 01 : "Votre photo préférée, ici. — À PERSONNALISER"
                             ColumnLayout {
                                 anchors.centerIn: parent
-                                spacing: 12
+                                spacing: 14
                                 visible: favPhoto.status !== Image.Ready
 
-                                Rectangle {
+                                VectorIcon {
                                     Layout.alignment: Qt.AlignHCenter
-                                    width: 38
-                                    height: 32
-                                    radius: 7
-                                    color: "transparent"
-                                    border.color: "#E5C6D3"
-                                    border.width: 1.5
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "🖼"
-                                        font.pixelSize: 16
-                                        color: "#F2B8CC"
-                                    }
+                                    width: 30
+                                    height: 30
+                                    name: "image"
+                                    color: "#E5C6D3"
+                                    strokeWidth: 1.5
                                 }
 
                                 Text {
@@ -205,6 +281,7 @@ Item {
                             }
 
                             MouseArea {
+                                id: ovalHover
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 hoverEnabled: true
@@ -215,42 +292,45 @@ Item {
 
                     Item { Layout.fillHeight: true }
 
-                    // Signature "Toi & moi" en Serif
-                    Text {
-                        text: Plasmoid.configuration.coupleTitle || "Toi & moi"
-                        font.family: "Playfair Display"
-                        font.pixelSize: 38
-                        color: "#FAF5F7"
-                    }
+                    // Signature "Toi & moi" en Serif éditorial (Playfair Display)
+                    ColumnLayout {
+                        spacing: 4
+                        Text {
+                            text: Plasmoid.configuration.coupleTitle || "Toi & moi"
+                            font.family: menuRoot.serifFont
+                            font.pixelSize: 38
+                            color: "#FAF5F7"
+                        }
 
-                    Text {
-                        text: Plasmoid.configuration.coupleSubtitle || "Notre petit univers."
-                        font.family: "Inter"
-                        font.pixelSize: 15
-                        color: "#D9C7D0"
-                    }
+                        Text {
+                            text: Plasmoid.configuration.coupleSubtitle || "Notre petit univers."
+                            font.family: "Inter"
+                            font.pixelSize: 15
+                            color: "#D9C7D0"
+                        }
 
-                    Item { Layout.preferredHeight: 6 }
+                        Item { Layout.preferredHeight: 8 }
 
-                    Text {
-                        text: "Un bureau qui nous ressemble."
-                        font.family: "Inter"
-                        font.pixelSize: 12
-                        color: "#B4A0AA"
+                        Text {
+                            text: "Un bureau qui nous ressemble."
+                            font.family: "Inter"
+                            font.pixelSize: 12
+                            color: "#B4A0AA"
+                        }
                     }
                 }
             }
 
             // =================================================================
-            // COLONNE DROITE : "Bienvenue chez nous." (Maquette 01)
+            // COLONNE DROITE : "Bienvenue chez nous." (Maquettes 01 & 02)
             // =================================================================
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.topMargin: 12
-                Layout.bottomMargin: 8
-                Layout.rightMargin: 12
-                spacing: 16
+                Layout.topMargin: 10
+                Layout.bottomMargin: 6
+                Layout.rightMargin: 10
+                spacing: 15
 
                 // Titre & Sous-titre
                 ColumnLayout {
@@ -270,25 +350,27 @@ Item {
                     }
                 }
 
-                // Barre de recherche ("Rechercher une application... [Meta / ⌘]")
+                // Barre de recherche ("Rechercher une application... [Meta]")
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 48
+                    Layout.preferredHeight: 46
                     radius: 14
                     color: "#231E27"
-                    border.color: searchInput.activeFocus ? "#F2B8CC" : "#38303B"
+                    border.color: searchInput.activeFocus ? "#6A5060" : "#38303B"
                     border.width: 1
 
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 16
                         anchors.rightMargin: 12
-                        spacing: 10
+                        spacing: 12
 
-                        Text {
-                            text: "🔍"
-                            font.pixelSize: 15
+                        VectorIcon {
+                            width: 17
+                            height: 17
+                            name: "search"
                             color: "#B5A4AE"
+                            strokeWidth: 1.8
                         }
 
                         TextInput {
@@ -298,7 +380,10 @@ Item {
                             font.family: "Inter"
                             font.pixelSize: 14
                             clip: true
+                            selectByMouse: true
                             onTextChanged: menuRoot.searchQuery = text
+                            Keys.onEscapePressed: menuRoot.closeRequested()
+                            Keys.onReturnPressed: menuRoot.launchFirstResult()
 
                             Text {
                                 anchors.fill: parent
@@ -307,13 +392,13 @@ Item {
                                 color: "#8E7F88"
                                 font.family: "Inter"
                                 font.pixelSize: 14
-                                visible: !searchInput.text && !searchInput.activeFocus
+                                visible: !searchInput.text
                             }
                         }
 
                         Rectangle {
                             width: 44
-                            height: 26
+                            height: 25
                             radius: 7
                             color: "#322B36"
                             Text {
@@ -327,150 +412,236 @@ Item {
                     }
                 }
 
-                // Onglets : [♡ Favoris]   Toutes les applications >
+                // Onglets : [♡ Favoris]   Toutes les applications   ›
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 14
 
                     Rectangle {
-                        width: 118
-                        height: 36
+                        width: 116
+                        height: 35
                         radius: 11
-                        color: menuRoot.activeTab === "favorites" ? "#F2B8CC" : "#27212B"
+                        color: (!menuRoot.showingAllOrSearch) ? "#F2B8CC" : "#27212B"
 
                         RowLayout {
                             anchors.centerIn: parent
-                            spacing: 7
-                            Text {
-                                text: "♡"
-                                font.pixelSize: 14
-                                color: menuRoot.activeTab === "favorites" ? "#231A22" : "#F2B8CC"
+                            spacing: 8
+                            VectorIcon {
+                                width: 14
+                                height: 14
+                                name: "heart"
+                                color: (!menuRoot.showingAllOrSearch) ? "#231A22" : "#F2B8CC"
+                                strokeWidth: 2.0
                             }
                             Text {
                                 text: "Favoris"
                                 font.family: "Inter"
                                 font.pixelSize: 13
                                 font.weight: Font.DemiBold
-                                color: menuRoot.activeTab === "favorites" ? "#231A22" : "#FAF5F7"
+                                color: (!menuRoot.showingAllOrSearch) ? "#231A22" : "#FAF5F7"
                             }
                         }
 
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: menuRoot.activeTab = "favorites"
+                            onClicked: {
+                                searchInput.text = "";
+                                menuRoot.searchQuery = "";
+                                menuRoot.activeTab = "favorites";
+                            }
                         }
                     }
 
-                    Rectangle {
-                        width: 170
-                        height: 36
-                        radius: 11
-                        color: menuRoot.activeTab === "all" ? "#322A37" : "transparent"
+                    Item {
+                        width: allAppsText.implicitWidth + 16
+                        height: 35
 
                         Text {
+                            id: allAppsText
                             anchors.centerIn: parent
                             text: "Toutes les applications"
                             font.family: "Inter"
                             font.pixelSize: 13
-                            color: menuRoot.activeTab === "all" ? "#FAF5F7" : "#C4B4BD"
+                            font.weight: menuRoot.showingAllOrSearch ? Font.DemiBold : Font.Normal
+                            color: menuRoot.showingAllOrSearch ? "#F2B8CC" : "#C4B4BD"
                         }
 
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: menuRoot.activeTab = "all"
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Item {
+                        width: 24
+                        height: 24
+                        VectorIcon {
+                            anchors.centerIn: parent
+                            width: 15
+                            height: 15
+                            name: "chevron-right"
+                            color: "#B5A4AE"
+                        }
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: menuRoot.activeTab = (menuRoot.activeTab === "all" ? "favorites" : "all")
                         }
                     }
-
-                    Item { Layout.fillWidth: true }
-
-                    Text {
-                        text: "›"
-                        font.pixelSize: 20
-                        color: "#B5A4AE"
-                    }
                 }
 
-                // Grille 3x2 des cartes d'applications
-                GridLayout {
+                // Zone centrale : Grille 3x2 Favoris (Maquette 01) OU Catalogue complet des vraies apps OS
+                Item {
                     Layout.fillWidth: true
-                    columns: 3
-                    columnSpacing: 12
-                    rowSpacing: 12
+                    Layout.preferredHeight: 178
 
-                    Repeater {
-                        model: menuRoot.filteredApps()
+                    // Mode Favoris : Grille 3x2 exacte de la Maquette 01
+                    GridLayout {
+                        anchors.fill: parent
+                        visible: !menuRoot.showingAllOrSearch
+                        columns: 3
+                        columnSpacing: 12
+                        rowSpacing: 12
 
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 82
-                            radius: 16
-                            color: appHover.containsMouse ? "#2D2632" : "#241F28"
-                            border.color: appHover.containsMouse ? "#564552" : "#302935"
-                            border.width: 1
+                        Repeater {
+                            model: menuRoot.favoriteCards()
 
-                            Behavior on color { ColorAnimation { duration: 120 } }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                radius: 16
+                                color: favAppHover.containsMouse ? "#2D2632" : "#241F28"
+                                border.color: favAppHover.containsMouse ? "#564552" : "#302935"
+                                border.width: 1
 
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 16
-                                anchors.rightMargin: 14
-                                spacing: 12
+                                Behavior on color { ColorAnimation { duration: 120 } }
 
-                                Rectangle {
-                                    width: 34
-                                    height: 34
-                                    radius: 9
-                                    color: "transparent"
-                                    border.color: modelData.accentColor
-                                    border.width: 1.4
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 16
+                                    anchors.rightMargin: 14
+                                    spacing: 12
 
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: modelData.iconSymbol
-                                        font.pixelSize: 14
+                                    VectorIcon {
+                                        width: 22
+                                        height: 22
+                                        name: modelData.iconName
                                         color: modelData.accentColor
+                                        strokeWidth: 1.75
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+                                        Text {
+                                            text: modelData.title
+                                            font.family: "Inter"
+                                            font.pixelSize: 14
+                                            font.weight: Font.Medium
+                                            color: "#FAF5F7"
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                        Text {
+                                            text: modelData.subtitle
+                                            font.family: "Inter"
+                                            font.pixelSize: 12
+                                            color: "#9A8B94"
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
                                     }
                                 }
 
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-                                    Text {
-                                        text: modelData.title
-                                        font.family: "Inter"
-                                        font.pixelSize: 14
-                                        font.weight: Font.Medium
-                                        color: "#FAF5F7"
-                                    }
-                                    Text {
-                                        text: modelData.subtitle
-                                        font.family: "Inter"
-                                        font.pixelSize: 12
-                                        color: "#9A8B94"
-                                    }
+                                MouseArea {
+                                    id: favAppHover
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: menuRoot.launchShellCmd(modelData.command)
                                 }
                             }
+                        }
+                    }
 
-                            MouseArea {
-                                id: appHover
+                    // Mode "Toutes les applications" ou Recherche : Vraies applications installées sur l'OS
+                    GridView {
+                        id: allAppsGrid
+                        anchors.fill: parent
+                        visible: menuRoot.showingAllOrSearch
+                        cellWidth: Math.floor(width / 3)
+                        cellHeight: 62
+                        clip: true
+                        model: menuRoot.filteredSystemApps()
+
+                        delegate: Item {
+                            width: allAppsGrid.cellWidth
+                            height: allAppsGrid.cellHeight
+
+                            Rectangle {
                                 anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    executable.exec(modelData.command)
-                                    menuRoot.closeRequested()
+                                anchors.rightMargin: 8
+                                anchors.bottomMargin: 8
+                                radius: 13
+                                color: sysAppHover.containsMouse ? "#2D2632" : "#241F28"
+                                border.color: sysAppHover.containsMouse ? "#564552" : "#302935"
+                                border.width: 1
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 10
+                                    spacing: 10
+
+                                    Kirigami.Icon {
+                                        width: 22
+                                        height: 22
+                                        source: modelData.iconName
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        Text {
+                                            text: modelData.title
+                                            font.family: "Inter"
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                            color: "#FAF5F7"
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                        Text {
+                                            text: modelData.subtitle
+                                            font.family: "Inter"
+                                            font.pixelSize: 10
+                                            color: "#9A8B94"
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: sysAppHover
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: menuRoot.launchDesktopApp(modelData.desktopId)
                                 }
                             }
                         }
                     }
                 }
 
-                // Section "À RETROUVER / Récents" -> "Nos souvenirs · Dossier Images"
+                // Section "À RETROUVER / Récents" -> "Nos souvenirs · Dossier Images" (texte exact Maquette 01)
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.topMargin: 4
+                    Layout.topMargin: 2
                     Text {
                         text: "À RETROUVER"
                         font.family: "Inter"
@@ -489,7 +660,7 @@ Item {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 64
+                    Layout.preferredHeight: 62
                     radius: 16
                     color: souvenirsHover.containsMouse ? "#2D2532" : "#241F28"
                     border.color: "#322A36"
@@ -506,11 +677,13 @@ Item {
                             height: 38
                             radius: 10
                             color: "#362B37"
-                            Text {
+                            VectorIcon {
                                 anchors.centerIn: parent
-                                text: "🖼"
-                                font.pixelSize: 16
+                                width: 18
+                                height: 18
+                                name: "image"
                                 color: "#F2B8CC"
+                                strokeWidth: 1.7
                             }
                         }
 
@@ -524,7 +697,7 @@ Item {
                                 color: "#FAF5F7"
                             }
                             Text {
-                                text: "Dossier Images · " + (menuRoot.syncedPhotos.length > 0 ? menuRoot.syncedPhotos.length + " photos synchronisées" : "Ouvrir notre album")
+                                text: "Dossier Images"
                                 font.family: "Inter"
                                 font.pixelSize: 12
                                 color: "#9A8B94"
@@ -533,9 +706,10 @@ Item {
 
                         Item { Layout.fillWidth: true }
 
-                        Text {
-                            text: "›"
-                            font.pixelSize: 20
+                        VectorIcon {
+                            width: 15
+                            height: 15
+                            name: "chevron-right"
                             color: "#B5A4AE"
                         }
                     }
@@ -546,8 +720,8 @@ Item {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            executable.exec("xdg-open \"" + (Plasmoid.configuration.souvenirsFolder || "$HOME/Images") + "\"")
-                            menuRoot.closeRequested()
+                            var folder = (Plasmoid.configuration.souvenirsFolder || "~/Images/Nos souvenirs").replace(/^~/, "$HOME");
+                            menuRoot.launchShellCmd("mkdir -p \"" + folder + "\" && xdg-open \"" + folder + "\"");
                         }
                     }
                 }
@@ -594,14 +768,17 @@ Item {
 
                     // Bouton Verrouiller
                     Rectangle {
-                        width: 40
-                        height: 40
+                        width: 38
+                        height: 38
                         radius: 11
                         color: lockArea.containsMouse ? "#342C3A" : "#27222C"
-                        Text {
+                        border.color: "#332B38"
+                        border.width: 1
+                        VectorIcon {
                             anchors.centerIn: parent
-                            text: "🔒"
-                            font.pixelSize: 14
+                            width: 16
+                            height: 16
+                            name: "lock"
                             color: "#E8DCE2"
                         }
                         MouseArea {
@@ -609,20 +786,26 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: executable.exec("loginctl lock-session")
+                            onClicked: {
+                                executable.exec("loginctl lock-session");
+                                menuRoot.closeRequested();
+                            }
                         }
                     }
 
                     // Bouton Veille
                     Rectangle {
-                        width: 40
-                        height: 40
+                        width: 38
+                        height: 38
                         radius: 11
                         color: sleepArea.containsMouse ? "#342C3A" : "#27222C"
-                        Text {
+                        border.color: "#332B38"
+                        border.width: 1
+                        VectorIcon {
                             anchors.centerIn: parent
-                            text: "☾"
-                            font.pixelSize: 16
+                            width: 16
+                            height: 16
+                            name: "moon"
                             color: "#E8DCE2"
                         }
                         MouseArea {
@@ -630,20 +813,26 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: executable.exec("systemctl suspend")
+                            onClicked: {
+                                executable.exec("systemctl suspend");
+                                menuRoot.closeRequested();
+                            }
                         }
                     }
 
                     // Bouton Éteindre (accentué prune/rose)
                     Rectangle {
-                        width: 40
-                        height: 40
+                        width: 38
+                        height: 38
                         radius: 11
                         color: powerArea.containsMouse ? "#563B48" : "#3E2C36"
-                        Text {
+                        border.color: "#5A404D"
+                        border.width: 1
+                        VectorIcon {
                             anchors.centerIn: parent
-                            text: "⏻"
-                            font.pixelSize: 16
+                            width: 16
+                            height: 16
+                            name: "power"
                             color: "#F2B8CC"
                         }
                         MouseArea {
@@ -651,7 +840,10 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: executable.exec("qdbus org.kde.LogoutPrompt /LogoutPrompt promptAll")
+                            onClicked: {
+                                executable.exec("qdbus-qt6 org.kde.LogoutPrompt /LogoutPrompt promptAll || qdbus org.kde.LogoutPrompt /LogoutPrompt promptAll");
+                                menuRoot.closeRequested();
+                            }
                         }
                     }
                 }

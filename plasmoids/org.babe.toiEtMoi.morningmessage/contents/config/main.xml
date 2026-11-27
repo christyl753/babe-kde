@@ -14,5 +14,8 @@
     <entry name="showPairingCard" type="Bool">
       <default>true</default>
     </entry>
+    <entry name="onlyOnFirstDesktop" type="Bool">
+      <default>true</default>
+    </entry>
   </group>
 </kcfg>

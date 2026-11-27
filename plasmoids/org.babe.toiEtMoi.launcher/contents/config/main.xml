@@ -8,9 +8,6 @@
     <entry name="favoritePhotoPath" type="String">
       <default></default>
     </entry>
-    <entry name="useSlideshowInMenu" type="Bool">
-      <default>true</default>
-    </entry>
     <entry name="coupleTitle" type="String">
       <default>Toi &amp; moi</default>
     </entry>

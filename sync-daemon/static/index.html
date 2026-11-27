@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Toi &amp; moi · Compagnon KDE</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+  <style>
+    :root { --rose: #f2b8cc; --bg: #221d26; --border: #433642; --text: #faf5f7; --muted: #a898a1; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: "Inter", sans-serif; background: radial-gradient(circle at 80% 50%, #6a505d 0%, #352632 50%, #1d1823 100%); color: var(--text); min-height: 100vh; padding: 20px 14px 40px; }
+    .shell { max-width: 460px; margin: 0 auto; background: rgba(34,29,38,0.96); border: 1px solid var(--border); border-radius: 26px; padding: 24px; box-shadow: 0 22px 54px rgba(0,0,0,0.4); }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .heart { width: 34px; height: 34px; border-radius: 10px; background: var(--rose); color: #231a22; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+    h1 { font-family: "Playfair Display", Georgia, serif; font-size: 24px; font-weight: 400; }
+    .sub { font-size: 12px; color: var(--muted); }
+    .pill { font-size: 11px; padding: 5px 10px; border-radius: 99px; background: #273730; color: #a3d9b8; }
+    .code-box { margin: 16px 0; display: flex; justify-content: space-between; align-items: center; background: #1a151f; border: 1px solid #352b39; border-radius: 12px; padding: 8px 12px; }
+    .code-box label { font-size: 10px; letter-spacing: 1.8px; color: var(--muted); }
+    .code-box input { background: transparent; border: none; color: var(--rose); font-weight: 600; text-align: right; outline: none; width: 140px; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #1a151f; padding: 4px; border-radius: 12px; margin-bottom: 16px; }
+    .tab { border: none; background: transparent; color: var(--muted); padding: 9px; border-radius: 9px; font-size: 13px; cursor: pointer; }
+    .tab.active { background: var(--rose); color: #231a22; font-weight: 600; }
+    label.lbl { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    input.txt, textarea.txt, input.tm { width: 100%; background: #17131b; border: 1px solid #3b3040; border-radius: 13px; padding: 11px 13px; color: var(--text); font-size: 13px; outline: none; margin-bottom: 13px; }
+    textarea.txt { font-family: "Playfair Display", Georgia, serif; font-size: 18px; line-height: 1.4; }
+    .btn { width: 100%; background: var(--rose); color: #231a22; border: none; border-radius: 13px; padding: 13px; font-size: 13px; font-weight: 600; cursor: pointer; display: block; text-align: center; }
+    .toast { margin-bottom: 14px; padding: 11px 14px; border-radius: 12px; background: #28202e; border: 1px solid var(--rose); font-size: 13px; display: none; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div id="toast" class="toast"></div>
+    <div class="row">
+      <div class="row"><span class="heart">♡</span><div><h1>Toi &amp; moi</h1><div class="sub">Relié au bureau KDE</div></div></div>
+      <span class="pill">● En ligne</span>
+    </div>
+    <div class="code-box"><label>CODE COUPLE</label><input id="code" value="TOI-MOI-2711" /></div>
+    <div class="tabs">
+      <button class="tab active" id="t-msg" onclick="switchTab('msg')">Le mot du matin</button>
+      <button class="tab" id="t-ph" onclick="switchTab('ph')">Nos souvenirs</button>
+    </div>
+    <div id="pane-msg">
+      <label class="lbl">Ton message pour son bureau</label>
+      <textarea id="body" class="txt" rows="5">Coucou mon amour,
+J'espère que tu as bien dormi.
+Un petit mot pour te rappeler que je t’aime.
+Passe une belle journée.</textarea>
+      <label class="lbl">Sous-titre</label>
+      <input id="sender" class="txt" value="Un message d'elle, rien que pour toi." />
+      <label class="lbl">Heure programmée (laisser vide = immédiat)</label>
+      <input id="sched" type="time" class="tm" value="" />
+      <button class="btn" onclick="sendMsg()">Envoyer sur son bureau KDE</button>
+    </div>
+    <div id="pane-ph" style="display:none">
+      <label class="lbl">Légende du souvenir</label>
+      <input id="cap" class="txt" value="Notre petit coin à nous." />
+      <label class="lbl" style="display:flex;gap:8px;align-items:center;margin-bottom:14px"><input type="checkbox" id="fav" /> Définir aussi comme photo préférée du menu KDE</label>
+      <label class="btn">Choisir une photo<input type="file" accept="image/*" hidden onchange="sendPhoto(this)" /></label>
+    </div>
+  </div>
+  <script>
+    const q = new URLSearchParams(location.search).get('pair');
+    if (q) document.getElementById('code').value = q;
+    function notify(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 4000); }
+    function switchTab(k) {
+      document.getElementById('pane-msg').style.display = k === 'msg' ? 'block' : 'none';
+      document.getElementById('pane-ph').style.display = k === 'ph' ? 'block' : 'none';
+      document.getElementById('t-msg').className = 'tab' + (k === 'msg' ? ' active' : '');
+      document.getElementById('t-ph').className = 'tab' + (k === 'ph' ? ' active' : '');
+    }
+    async function sendMsg() {
+      const sched = document.getElementById('sched').value;
+      const r = await fetch('/api/messages', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({
+        pairingCode: document.getElementById('code').value,
+        body: document.getElementById('body').value,
+        senderNote: document.getElementById('sender').value,
+        scheduledTime: sched || '07:30',
+        deliverImmediately: !sched
+      })});
+      const d = await r.json();
+      notify(d.ok ? (sched ? 'Mot programmé pour ' + sched + ' !' : 'Mot affiché sur son bureau KDE !') : (d.error || 'Erreur'));
+    }
+    function sendPhoto(inp) {
+      const f = inp.files[0]; if (!f) return;
+      const rd = new FileReader();
+      rd.onload = async () => {
+        const img = new Image();
+        img.onload = async () => {
+          const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+          const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          const r = await fetch('/api/photos', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({
+            pairingCode: document.getElementById('code').value,
+            caption: document.getElementById('cap').value,
+            imageDataUrl: c.toDataURL('image/jpeg', 0.88),
+            setAsFavorite: document.getElementById('fav').checked
+          })});
+          const d = await r.json();
+          notify(d.ok ? 'Photo ajoutée à Nos souvenirs !' : (d.error || 'Erreur'));
+        };
+        img.src = rd.result;
+      };
+      rd.readAsDataURL(f);
+    }
+  </script>
+</body>
+</html>

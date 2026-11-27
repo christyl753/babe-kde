@@ -1,18 +1,33 @@
 import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
-import org.kde.kirigami as Kirigami
+import org.kde.plasma.core as PlasmaCore
+import org.kde.taskmanager as TaskManager
 
 PlasmoidItem {
     id: headerRoot
 
-    Plasmoid.backgroundHints: "NoBackground"
+    Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
     preferredRepresentation: fullRepresentation
 
-    Layout.minimumWidth: 850
-    Layout.minimumHeight: 165
+    Layout.minimumWidth: 420
+    Layout.minimumHeight: 90
     Layout.preferredWidth: 1280
-    Layout.preferredHeight: 185
+    Layout.preferredHeight: 175
+
+    TaskManager.VirtualDesktopInfo {
+        id: virtualDesktopInfo
+    }
+
+    readonly property bool onPrimarySpace: !Plasmoid.configuration.onlyOnFirstDesktop
+        || !virtualDesktopInfo.desktopIds
+        || virtualDesktopInfo.desktopIds.length <= 1
+        || virtualDesktopInfo.currentDesktop === virtualDesktopInfo.desktopIds[0]
+
+    readonly property real uiScale: Math.max(0.62, Math.min(1.25, Math.min(width / 1200.0, height / 165.0)))
+    readonly property string serifFont: Qt.fontFamilies().indexOf("Playfair Display") !== -1
+        ? "Playfair Display"
+        : (Qt.fontFamilies().indexOf("C059") !== -1 ? "C059" : "Noto Serif")
 
     property string currentTimeText: "21:08"
     property string currentDateText: "Vendredi 27 novembre"
@@ -39,7 +54,7 @@ PlasmoidItem {
     }
 
     Timer {
-        interval: 15000
+        interval: 10000
         running: true
         repeat: true
         triggeredOnStart: true
@@ -48,47 +63,52 @@ PlasmoidItem {
 
     fullRepresentation: Item {
         anchors.fill: parent
+        visible: headerRoot.onPrimarySpace
+        opacity: headerRoot.onPrimarySpace ? 1.0 : 0.0
+
+        Behavior on opacity {
+            NumberAnimation { duration: 180 }
+        }
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 12
-            anchors.rightMargin: 12
-            spacing: 40
+            spacing: Math.round(24 * headerRoot.uiScale)
 
             // Colonne Gauche : "TOI & MOI / NOTRE ESPACE" + "Un peu de nous, partout."
             ColumnLayout {
                 Layout.alignment: Qt.AlignTop
-                spacing: 12
+                spacing: Math.round(10 * headerRoot.uiScale)
 
                 Text {
                     text: Plasmoid.configuration.leftKicker || "TOI & MOI  /  NOTRE ESPACE"
                     font.family: "Inter"
-                    font.pixelSize: 11
-                    font.letterSpacing: 2.2
+                    font.pixelSize: Math.max(9, Math.round(11 * headerRoot.uiScale))
+                    font.letterSpacing: 2.1
                     font.weight: Font.Medium
                     color: "#D9C8D1"
                 }
 
                 Text {
                     text: Plasmoid.configuration.leftTitle || "Un peu de nous,\npartout."
-                    font.family: "Playfair Display"
-                    font.pixelSize: 44
-                    lineHeight: 1.12
+                    font.family: headerRoot.serifFont
+                    font.pixelSize: Math.max(24, Math.round(46 * headerRoot.uiScale))
+                    lineHeight: 1.10
                     color: "#FAF5F7"
                 }
             }
 
             Item { Layout.fillWidth: true }
 
-            // Colonne Droite : Grande horloge "21:08" + Date + "Une soirée dans notre petit univers."
+            // Colonne Droite : Alignée exactement sur le bord gauche de la colonne droite (Cadre Photo)
             ColumnLayout {
                 Layout.alignment: Qt.AlignTop
-                spacing: 4
+                Layout.preferredWidth: Math.round(headerRoot.width * 0.278)
+                spacing: Math.round(4 * headerRoot.uiScale)
 
                 Text {
                     text: headerRoot.currentTimeText
                     font.family: "Inter"
-                    font.pixelSize: 78
+                    font.pixelSize: Math.max(40, Math.round(80 * headerRoot.uiScale))
                     font.weight: Font.Light
                     color: "#FAF5F7"
                 }
@@ -96,7 +116,7 @@ PlasmoidItem {
                 Text {
                     text: headerRoot.currentDateText
                     font.family: "Inter"
-                    font.pixelSize: 16
+                    font.pixelSize: Math.max(12, Math.round(16 * headerRoot.uiScale))
                     font.weight: Font.Medium
                     color: "#EFE5EA"
                 }
@@ -104,7 +124,7 @@ PlasmoidItem {
                 Text {
                     text: headerRoot.timeOfDayNote
                     font.family: "Inter"
-                    font.pixelSize: 13
+                    font.pixelSize: Math.max(10, Math.round(13 * headerRoot.uiScale))
                     color: "#B4A2AC"
                 }
             }

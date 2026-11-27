@@ -1,26 +1,65 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls as QQC2
 import QtQuick.Dialogs
 import org.kde.plasma.plasmoid
-import org.kde.kirigami as Kirigami
+import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.plasma5support as P5Support
+import org.kde.taskmanager as TaskManager
 
 PlasmoidItem {
     id: photoRoot
 
-    Plasmoid.backgroundHints: "NoBackground"
+    Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
     preferredRepresentation: fullRepresentation
 
-    Layout.minimumWidth: 320
-    Layout.minimumHeight: 410
-    Layout.preferredWidth: 380
-    Layout.preferredHeight: 465
+    Layout.minimumWidth: 220
+    Layout.minimumHeight: 260
+    Layout.preferredWidth: 370
+    Layout.preferredHeight: 440
 
-    property string stateFilePath: StandardPaths.writableLocation(StandardPaths.GenericDataLocation) + "/babe-kde/state.json"
+    TaskManager.VirtualDesktopInfo {
+        id: virtualDesktopInfo
+    }
+
+    readonly property bool onPrimarySpace: !Plasmoid.configuration.onlyOnFirstDesktop
+        || !virtualDesktopInfo.desktopIds
+        || virtualDesktopInfo.desktopIds.length <= 1
+        || virtualDesktopInfo.currentDesktop === virtualDesktopInfo.desktopIds[0]
+
+    readonly property real uiScale: Math.max(0.56, Math.min(1.22, Math.min(width / 365.0, height / 435.0)))
+    readonly property string serifFont: Qt.fontFamilies().indexOf("Playfair Display") !== -1
+        ? "Playfair Display"
+        : (Qt.fontFamilies().indexOf("C059") !== -1 ? "C059" : "Noto Serif")
+
     property var albumPhotos: []
     property int currentIndex: 0
-    property bool isPlaying: Plasmoid.configuration.autoPlaySlideshow
-    property string googlePhotosAlbumTitle: ""
+
+    P5Support.DataSource {
+        id: executable
+        engine: "executable"
+        connectedSources: []
+        onNewData: function(source, data) {
+            if (source.indexOf("BABE_READ_PHOTOS") !== -1) {
+                var raw = (data["stdout"] || "").trim();
+                if (raw.length > 0) {
+                    try {
+                        var parsed = JSON.parse(raw);
+                        photoRoot.albumPhotos = parsed.photos || [];
+                        if (photoRoot.currentIndex >= photoRoot.albumPhotos.length) {
+                            photoRoot.currentIndex = 0;
+                        }
+                    } catch (e) {}
+                }
+                disconnectSource(source);
+            } else {
+                disconnectSource(source);
+                photoRoot.loadAlbumState();
+            }
+        }
+        function exec(cmd) {
+            connectSource(cmd);
+        }
+    }
 
     function currentPhoto() {
         if (albumPhotos && albumPhotos.length > 0 && currentIndex >= 0 && currentIndex < albumPhotos.length) {
@@ -42,29 +81,11 @@ PlasmoidItem {
     }
 
     function loadAlbumState() {
-        var xhr = new XMLHttpRequest();
-        xhr.open("GET", "file://" + stateFilePath, true);
-        xhr.onreadystatechange = function() {
-            if (xhr.readyState === XMLHttpRequest.DONE && (xhr.status === 200 || xhr.status === 0)) {
-                try {
-                    if (xhr.responseText && xhr.responseText.length > 0) {
-                        var data = JSON.parse(xhr.responseText);
-                        photoRoot.albumPhotos = data.photos || [];
-                        photoRoot.googlePhotosAlbumTitle = (data.googlePhotos && data.googlePhotos.albumTitle) ? data.googlePhotos.albumTitle : "";
-                        if (photoRoot.currentIndex >= photoRoot.albumPhotos.length) {
-                            photoRoot.currentIndex = 0;
-                        }
-                    }
-                } catch (e) {
-                    console.warn("ToiEtMoi PhotoFrame: erreur lecture state.json", e);
-                }
-            }
-        };
-        xhr.send();
+        executable.exec("cat \"${XDG_DATA_HOME:-$HOME/.local/share}/babe-kde/state.json\" 2>/dev/null # BABE_READ_PHOTOS");
     }
 
     Timer {
-        interval: 4000
+        interval: 4500
         running: true
         repeat: true
         triggeredOnStart: true
@@ -72,52 +93,40 @@ PlasmoidItem {
     }
 
     Timer {
-        id: slideTimer
-        interval: Math.max(5, Plasmoid.configuration.slideshowIntervalSec || 15) * 1000
-        running: photoRoot.isPlaying && photoRoot.albumPhotos.length > 1
+        interval: Math.max(6, Plasmoid.configuration.slideshowIntervalSec || 20) * 1000
+        running: photoRoot.albumPhotos.length > 1
         repeat: true
         onTriggered: photoRoot.nextPhoto()
     }
 
+    // Copie réelle dans ~/Images/Nos souvenirs et sauvegarde immédiate dans state.json
     FileDialog {
-        id: quickAddDialog
-        title: "Ajouter une photo à notre album"
+        id: addPhotoDialog
+        title: "Ajouter une photo à vos souvenirs"
         nameFilters: ["Images (*.png *.jpg *.jpeg *.webp)"]
         onAccepted: {
-            var newEntry = {
-                id: "local-" + Date.now(),
-                localPath: selectedFile.toString().replace("file://", ""),
-                caption: "Souvenir ajouté depuis le bureau",
-                source: "local",
-                dateLabel: "Aujourd'hui",
-                isFavorite: true
-            };
-            var copy = photoRoot.albumPhotos.slice();
-            copy.unshift(newEntry);
-            photoRoot.albumPhotos = copy;
+            var scriptPath = Qt.resolvedUrl("../scripts/save_photo.py").toString().replace("file://", "");
+            var escaped = selectedFile.toString().replace(/'/g, "'\\''");
+            executable.exec("python3 \"" + scriptPath + "\" '" + escaped + "'");
             photoRoot.currentIndex = 0;
         }
     }
 
-    AlbumGalleryDialog {
-        id: albumDialog
-        photos: photoRoot.albumPhotos
-        googlePhotosTitle: photoRoot.googlePhotosAlbumTitle
-        onSelectPhotoIndex: function(idx) {
-            photoRoot.currentIndex = idx;
-        }
-        onAddLocalPhotoRequested: quickAddDialog.open()
-    }
-
     fullRepresentation: Item {
         anchors.fill: parent
+        visible: photoRoot.onPrimarySpace
+        opacity: photoRoot.onPrimarySpace ? 1.0 : 0.0
+
+        Behavior on opacity {
+            NumberAnimation { duration: 180 }
+        }
 
         Rectangle {
-            id: frameCard
             anchors.fill: parent
-            radius: 26
+            radius: Math.round(26 * photoRoot.uiScale)
             border.color: "#9A7E8B"
             border.width: 1
+            clip: true
 
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "#7B616E" }
@@ -127,72 +136,38 @@ PlasmoidItem {
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 24
-                spacing: 10
+                anchors.margins: Math.round(24 * photoRoot.uiScale)
+                spacing: Math.round(8 * photoRoot.uiScale)
 
-                // En-tête : "LE PLUS BEAU DU DÉCOR" + badge nombre de photos / sources
-                RowLayout {
-                    Layout.fillWidth: true
-
-                    Text {
-                        text: Plasmoid.configuration.cardKicker || "LE PLUS BEAU DU DÉCOR"
-                        font.family: "Inter"
-                        font.pixelSize: 10
-                        font.letterSpacing: 2.0
-                        font.weight: Font.Medium
-                        color: "#E8D8E0"
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    // Pilule "Album perso" cliquable quand des photos sont présentes ou au survol
-                    Rectangle {
-                        visible: cardHover.hovered || photoRoot.albumPhotos.length > 0
-                        height: 22
-                        width: badgeRow.implicitWidth + 16
-                        radius: 11
-                        color: "#3F2E37"
-                        border.color: "#8E7280"
-                        border.width: 1
-
-                        RowLayout {
-                            id: badgeRow
-                            anchors.centerIn: parent
-                            spacing: 5
-                            Text {
-                                text: photoRoot.albumPhotos.length > 0
-                                      ? (photoRoot.currentIndex + 1) + "/" + photoRoot.albumPhotos.length + " · Album"
-                                      : "Album perso"
-                                font.family: "Inter"
-                                font.pixelSize: 10
-                                color: "#F2B8CC"
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: albumDialog.open()
-                        }
-                    }
+                // En-tête épuré fidèle aux Maquettes 02 & 03 (zéro badge parasite au survol)
+                Text {
+                    text: Plasmoid.configuration.cardKicker || "LE PLUS BEAU DU DÉCOR"
+                    font.family: "Inter"
+                    font.pixelSize: Math.max(8, Math.round(10 * photoRoot.uiScale))
+                    font.letterSpacing: 2.0
+                    font.weight: Font.Medium
+                    color: "#E8D8E0"
                 }
 
                 Item { Layout.fillHeight: true }
 
-                // Cadre Ovale Central ("Votre photo à deux — À AJOUTER" ou Diaporama)
+                // Cadre Ovale Central ("Votre photo à deux — À AJOUTER" ou Photo)
                 Item {
                     Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: 216
-                    Layout.preferredHeight: 274
+                    Layout.preferredWidth: Math.round(212 * photoRoot.uiScale)
+                    Layout.preferredHeight: Math.round(266 * photoRoot.uiScale)
 
                     Rectangle {
-                        id: ovalContainer
                         anchors.fill: parent
                         radius: width / 2
                         color: "#6E5563"
-                        border.color: "#A48896"
+                        border.color: ovalArea.containsMouse ? "#C9AEBC" : "#A48896"
                         border.width: 1.2
                         clip: true
+
+                        Behavior on border.color {
+                            ColorAnimation { duration: 150 }
+                        }
 
                         Image {
                             id: slideImage
@@ -202,40 +177,28 @@ PlasmoidItem {
                             fillMode: Image.PreserveAspectCrop
                             visible: status === Image.Ready
                             asynchronous: true
-                            opacity: status === Image.Ready ? 1.0 : 0.0
-
-                            Behavior on opacity {
-                                NumberAnimation { duration: 400; easing.type: Easing.InOutQuad }
-                            }
                         }
 
-                        // Placeholder fidèle aux Maquettes 02 & 03 quand aucune photo n'est encore chargée
+                        // Placeholder exact des Maquettes 02 & 03 (icône vectorielle fine, aucun émoji coloré)
                         ColumnLayout {
                             anchors.centerIn: parent
-                            spacing: 12
+                            spacing: Math.round(12 * photoRoot.uiScale)
                             visible: slideImage.status !== Image.Ready
 
-                            Rectangle {
+                            VectorIcon {
                                 Layout.alignment: Qt.AlignHCenter
-                                width: 36
-                                height: 30
-                                radius: 6
-                                color: "transparent"
-                                border.color: "#EADAE2"
-                                border.width: 1.4
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "🖼"
-                                    font.pixelSize: 15
-                                    color: "#FAF5F7"
-                                }
+                                width: Math.max(20, Math.round(28 * photoRoot.uiScale))
+                                height: width
+                                name: "image"
+                                color: "#FAF5F7"
+                                strokeWidth: 1.5
                             }
 
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: "Votre photo à deux"
                                 font.family: "Inter"
-                                font.pixelSize: 16
+                                font.pixelSize: Math.max(12, Math.round(16 * photoRoot.uiScale))
                                 font.weight: Font.Medium
                                 color: "#FAF5F7"
                             }
@@ -244,92 +207,23 @@ PlasmoidItem {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: "À AJOUTER"
                                 font.family: "Inter"
-                                font.pixelSize: 10
+                                font.pixelSize: Math.max(8, Math.round(10 * photoRoot.uiScale))
                                 font.letterSpacing: 2.0
                                 color: "#DBC8D1"
                             }
                         }
 
-                        // Contrôles du diaporama discrets au survol
-                        Rectangle {
-                            anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 16
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: 146
-                            height: 32
-                            radius: 16
-                            color: "#CC241C24"
-                            border.color: "#8E707E"
-                            border.width: 1
-                            visible: cardHover.hovered
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 10
-                                spacing: 6
-
-                                Text {
-                                    text: "‹"
-                                    font.pixelSize: 18
-                                    color: "#FAF5F7"
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: photoRoot.prevPhoto()
-                                    }
-                                }
-
-                                Item { Layout.fillWidth: true }
-
-                                Text {
-                                    text: photoRoot.isPlaying ? "⏸" : "▶"
-                                    font.pixelSize: 12
-                                    color: "#F2B8CC"
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: photoRoot.isPlaying = !photoRoot.isPlaying
-                                    }
-                                }
-
-                                Item { Layout.fillWidth: true }
-
-                                Text {
-                                    text: "⊞"
-                                    font.pixelSize: 14
-                                    color: "#FAF5F7"
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: albumDialog.open()
-                                    }
-                                }
-
-                                Item { Layout.fillWidth: true }
-
-                                Text {
-                                    text: "›"
-                                    font.pixelSize: 18
-                                    color: "#FAF5F7"
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: photoRoot.nextPhoto()
-                                    }
-                                }
-                            }
-                        }
-
                         MouseArea {
+                            id: ovalArea
                             anchors.fill: parent
-                            z: -1
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (photoRoot.albumPhotos.length === 0) {
-                                    quickAddDialog.open();
-                                } else {
-                                    albumDialog.open();
+                            onClicked: addPhotoDialog.open()
+                            onWheel: function(wheel) {
+                                if (wheel.angleDelta.y > 0) {
+                                    photoRoot.prevPhoto();
+                                } else if (wheel.angleDelta.y < 0) {
+                                    photoRoot.nextPhoto();
                                 }
                             }
                         }
@@ -338,31 +232,32 @@ PlasmoidItem {
 
                 Item { Layout.fillHeight: true }
 
-                // Titre éditorial en Serif : "Nous, tout simplement."
-                Text {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: Plasmoid.configuration.cardTitle || "Nous, tout simplement."
-                    font.family: "Playfair Display"
-                    font.pixelSize: 25
-                    color: "#FAF5F7"
-                }
+                // Titre éditorial en Serif : "Nous, tout simplement." + Sous-titre
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: Math.round(4 * photoRoot.uiScale)
 
-                // Sous-titre ou légende de la photo actuelle
-                Text {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: (photoRoot.currentPhoto() && photoRoot.currentPhoto().caption)
-                          ? photoRoot.currentPhoto().caption
-                          : (Plasmoid.configuration.cardSubtitle || "Notre petit coin à nous.")
-                    font.family: "Inter"
-                    font.pixelSize: 13
-                    color: "#DFCFD7"
-                    elide: Text.ElideRight
-                    Layout.maximumWidth: parent.width - 20
-                }
-            }
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: Plasmoid.configuration.cardTitle || "Nous, tout simplement."
+                        font.family: photoRoot.serifFont
+                        font.pixelSize: Math.max(16, Math.round(25 * photoRoot.uiScale))
+                        color: "#FAF5F7"
+                    }
 
-            HoverHandler {
-                id: cardHover
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: (photoRoot.currentPhoto() && photoRoot.currentPhoto().caption)
+                              ? photoRoot.currentPhoto().caption
+                              : (Plasmoid.configuration.cardSubtitle || "Notre petit coin à nous.")
+                        font.family: "Inter"
+                        font.pixelSize: Math.max(10, Math.round(13 * photoRoot.uiScale))
+                        color: "#DFCFD7"
+                        elide: Text.ElideRight
+                        horizontalAlignment: Text.AlignHCenter
+                        Layout.fillWidth: true
+                    }
+                }
             }
         }
     }

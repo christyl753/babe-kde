@@ -6,12 +6,15 @@ QQC2.Popup {
     id: historyPopup
     modal: true
     focus: true
-    width: 580
-    height: 460
+    width: 560
+    height: 440
     anchors.centerIn: QQC2.Overlay.overlay
     padding: 0
 
     property var messages: []
+    readonly property string serifFont: Qt.fontFamilies().indexOf("Playfair Display") !== -1
+        ? "Playfair Display"
+        : (Qt.fontFamilies().indexOf("C059") !== -1 ? "C059" : "Noto Serif")
     signal selectMessage(var msg)
 
     background: Rectangle {
@@ -33,7 +36,7 @@ QQC2.Popup {
                 spacing: 2
                 Text {
                     text: "Tous les messages du matin"
-                    font.family: "Playfair Display"
+                    font.family: historyPopup.serifFont
                     font.pixelSize: 24
                     color: "#FAF5F7"
                 }
@@ -52,10 +55,11 @@ QQC2.Popup {
                 height: 34
                 radius: 10
                 color: "#2B232E"
-                Text {
+                VectorIcon {
                     anchors.centerIn: parent
-                    text: "✕"
-                    font.pixelSize: 13
+                    width: 14
+                    height: 14
+                    name: "close"
                     color: "#FAF5F7"
                 }
                 MouseArea {
@@ -91,8 +95,15 @@ QQC2.Popup {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        spacing: 6
+                        VectorIcon {
+                            width: 12
+                            height: 12
+                            name: "heart"
+                            color: "#F2B8CC"
+                        }
                         Text {
-                            text: "♡  " + (modelData.dateLabel || "Ce matin")
+                            text: modelData.dateLabel || "Ce matin"
                             font.family: "Inter"
                             font.pixelSize: 12
                             font.weight: Font.Medium
@@ -110,7 +121,7 @@ QQC2.Popup {
                     Text {
                         Layout.fillWidth: true
                         text: "« " + modelData.body + " »"
-                        font.family: "Playfair Display"
+                        font.family: historyPopup.serifFont
                         font.pixelSize: 16
                         color: "#FAF5F7"
                         wrapMode: Text.WordWrap
@@ -123,8 +134,8 @@ QQC2.Popup {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        historyPopup.selectMessage(modelData)
-                        historyPopup.close()
+                        historyPopup.selectMessage(modelData);
+                        historyPopup.close();
                     }
                 }
             }

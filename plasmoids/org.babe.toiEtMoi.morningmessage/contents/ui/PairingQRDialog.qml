@@ -1,20 +1,22 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
+import org.kde.prison as Prison
 
 QQC2.Popup {
     id: qrPopup
     modal: true
     focus: true
-    width: 480
-    height: 460
+    width: 460
+    height: 440
     anchors.centerIn: QQC2.Overlay.overlay
     padding: 0
 
     property string pairingCode: "TOI-MOI-2711"
-    property string companionUrl: "http://localhost:5173/?pair=TOI-MOI-2711"
-    property string qrImagePath: ""
-    property bool isPaired: false
+    property string companionUrl: "http://localhost:8765/?pair=TOI-MOI-2711"
+    readonly property string serifFont: Qt.fontFamilies().indexOf("Playfair Display") !== -1
+        ? "Playfair Display"
+        : (Qt.fontFamilies().indexOf("C059") !== -1 ? "C059" : "Noto Serif")
 
     background: Rectangle {
         radius: 24
@@ -25,14 +27,14 @@ QQC2.Popup {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 28
+        anchors.margins: 26
         spacing: 14
 
         RowLayout {
             Layout.fillWidth: true
             Text {
                 text: "Relier nos appareils"
-                font.family: "Playfair Display"
+                font.family: qrPopup.serifFont
                 font.pixelSize: 25
                 color: "#FAF5F7"
             }
@@ -42,10 +44,11 @@ QQC2.Popup {
                 height: 34
                 radius: 10
                 color: "#2B232E"
-                Text {
+                VectorIcon {
                     anchors.centerIn: parent
-                    text: "✕"
-                    font.pixelSize: 13
+                    width: 14
+                    height: 14
+                    name: "close"
                     color: "#FAF5F7"
                 }
                 MouseArea {
@@ -58,66 +61,37 @@ QQC2.Popup {
 
         Text {
             Layout.fillWidth: true
-            text: "Scanne ce QR code avec son téléphone ou ouvre le lien ci-dessous pour lui permettre d'envoyer le mot du matin et vos photos souvenirs."
+            text: "Scanne ce QR code depuis son téléphone (même Wi-Fi ou Tailscale) pour lui permettre d'écrire le mot du matin et d'envoyer vos photos souvenirs."
             font.family: "Inter"
             font.pixelSize: 13
             color: "#B5A4AE"
             wrapMode: Text.WordWrap
         }
 
-        // Zone QR Code ou Code Secret de Couple
+        // Vrai QR Code natif KDE Prison généré en direct
         Rectangle {
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredWidth: 190
-            Layout.preferredHeight: 190
+            Layout.preferredWidth: 184
+            Layout.preferredHeight: 184
             radius: 20
             color: "#FAF5F7"
             border.color: "#F2B8CC"
             border.width: 3
 
-            Image {
-                id: qrImg
+            Prison.Barcode {
                 anchors.fill: parent
-                anchors.margins: 12
-                source: qrPopup.qrImagePath ? ("file://" + qrPopup.qrImagePath) : ""
-                fillMode: Image.PreserveAspectFit
-                visible: status === Image.Ready
-            }
-
-            ColumnLayout {
-                anchors.centerIn: parent
-                visible: qrImg.status !== Image.Ready
-                spacing: 8
-
-                Text {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: "♡"
-                    font.pixelSize: 34
-                    color: "#4D3844"
-                }
-                Text {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: "CODE COUPLE"
-                    font.family: "Inter"
-                    font.pixelSize: 10
-                    font.letterSpacing: 1.8
-                    color: "#6E5563"
-                }
-                Text {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: qrPopup.pairingCode
-                    font.family: "Inter"
-                    font.pixelSize: 18
-                    font.weight: Font.Bold
-                    color: "#221A23"
-                }
+                anchors.margins: 14
+                barcodeType: Prison.Barcode.QRCode
+                content: qrPopup.companionUrl
+                foregroundColor: "#221A23"
+                backgroundColor: "#FAF5F7"
             }
         }
 
-        // Badge du code secret et URL directe
+        // Badge du code couple et URL locale directe
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 68
+            Layout.preferredHeight: 64
             radius: 14
             color: "#26202B"
             border.color: "#3B3140"
@@ -131,7 +105,7 @@ QQC2.Popup {
                 RowLayout {
                     Layout.fillWidth: true
                     Text {
-                        text: "Code d'appairage :"
+                        text: "Code couple :"
                         font.family: "Inter"
                         font.pixelSize: 12
                         color: "#A898A1"

@@ -1,1 +1,1 @@
-requests>=2.31.0
+# Aucune dépendance externe requise : babe_kde_syncd utilise uniquement la bibliothèque standard Python 3.

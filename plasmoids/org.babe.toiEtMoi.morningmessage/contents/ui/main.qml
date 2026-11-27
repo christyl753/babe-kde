@@ -2,22 +2,36 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.plasma.plasmoid
-import org.kde.kirigami as Kirigami
+import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.plasma5support as P5Support
+import org.kde.taskmanager as TaskManager
 
 PlasmoidItem {
     id: morningRoot
 
-    Plasmoid.backgroundHints: "NoBackground"
+    Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
     preferredRepresentation: fullRepresentation
 
-    Layout.minimumWidth: 520
-    Layout.minimumHeight: 460
-    Layout.preferredWidth: 680
+    Layout.minimumWidth: 340
+    Layout.minimumHeight: 280
+    Layout.preferredWidth: 740
     Layout.preferredHeight: 540
 
-    property string stateFilePath: StandardPaths.writableLocation(StandardPaths.GenericDataLocation) + "/babe-kde/state.json"
+    TaskManager.VirtualDesktopInfo {
+        id: virtualDesktopInfo
+    }
 
-    // État par défaut reproduisant exactement la Maquette 03
+    readonly property bool onPrimarySpace: !Plasmoid.configuration.onlyOnFirstDesktop
+        || !virtualDesktopInfo.desktopIds
+        || virtualDesktopInfo.desktopIds.length <= 1
+        || virtualDesktopInfo.currentDesktop === virtualDesktopInfo.desktopIds[0]
+
+    readonly property real uiScale: Math.max(0.56, Math.min(1.22, Math.min(width / 720.0, height / 520.0)))
+    readonly property string serifFont: Qt.fontFamilies().indexOf("Playfair Display") !== -1
+        ? "Playfair Display"
+        : (Qt.fontFamilies().indexOf("C059") !== -1 ? "C059" : "Noto Serif")
+
+    // État initial reproduisant exactement la Maquette 03
     property string currentMessageBody: "Coucou mon amour,\nJ'espère que tu as bien dormi.\nUn petit mot pour te rappeler que je t’aime.\nPasse une belle journée."
     property string currentMessageBadge: "Exemple · 07:30"
     property string currentMessageSender: "Un message d'elle, rien que pour toi."
@@ -27,49 +41,44 @@ PlasmoidItem {
             body: "Coucou mon amour,\nJ'espère que tu as bien dormi.\nUn petit mot pour te rappeler que je t’aime.\nPasse une belle journée.",
             timeBadge: "Exemple · 07:30",
             dateLabel: "Vendredi 27 novembre",
-            senderNote: "Un message d'elle, rien que pour toi.",
-            isFavorite: true
+            senderNote: "Un message d'elle, rien que pour toi."
         }
     ]
 
     property string pairingCode: "TOI-MOI-2711"
-    property string companionAppUrl: "http://localhost:5173/?pair=TOI-MOI-2711"
-    property string qrCodeImagePath: ""
-    property bool isPaired: false
-    property string partnerName: "Mon amour"
+    property string companionAppUrl: "http://localhost:8765/?pair=TOI-MOI-2711"
 
-    function loadMorningState() {
-        var xhr = new XMLHttpRequest();
-        xhr.open("GET", "file://" + stateFilePath, true);
-        xhr.onreadystatechange = function() {
-            if (xhr.readyState === XMLHttpRequest.DONE && (xhr.status === 200 || xhr.status === 0)) {
+    P5Support.DataSource {
+        id: stateReader
+        engine: "executable"
+        connectedSources: []
+        onNewData: function(source, data) {
+            var raw = (data["stdout"] || "").trim();
+            if (raw.length > 0) {
                 try {
-                    if (xhr.responseText && xhr.responseText.length > 0) {
-                        var data = JSON.parse(xhr.responseText);
-                        if (data.latestMessage) {
-                            morningRoot.currentMessageBody = data.latestMessage.body || morningRoot.currentMessageBody;
-                            morningRoot.currentMessageBadge = data.latestMessage.timeBadge || "Aujourd'hui · 07:30";
-                            if (data.latestMessage.senderNote) {
-                                morningRoot.currentMessageSender = data.latestMessage.senderNote;
-                            }
-                        }
-                        if (data.messages && data.messages.length > 0) {
-                            morningRoot.messageHistory = data.messages;
-                        }
-                        if (data.pairing) {
-                            morningRoot.pairingCode = data.pairing.code || morningRoot.pairingCode;
-                            morningRoot.companionAppUrl = data.pairing.companionUrl || morningRoot.companionAppUrl;
-                            morningRoot.qrCodeImagePath = data.pairing.qrImagePath || "";
-                            morningRoot.isPaired = Boolean(data.pairing.isPaired);
-                            morningRoot.partnerName = data.pairing.partnerName || morningRoot.partnerName;
+                    var parsed = JSON.parse(raw);
+                    if (parsed.latestMessage && parsed.latestMessage.body) {
+                        morningRoot.currentMessageBody = parsed.latestMessage.body;
+                        morningRoot.currentMessageBadge = parsed.latestMessage.timeBadge || "Exemple · 07:30";
+                        if (parsed.latestMessage.senderNote) {
+                            morningRoot.currentMessageSender = parsed.latestMessage.senderNote;
                         }
                     }
-                } catch (e) {
-                    console.warn("ToiEtMoi MorningMessage: erreur lecture state.json", e);
-                }
+                    if (parsed.messages && parsed.messages.length > 0) {
+                        morningRoot.messageHistory = parsed.messages;
+                    }
+                    if (parsed.pairing) {
+                        morningRoot.pairingCode = parsed.pairing.code || morningRoot.pairingCode;
+                        morningRoot.companionAppUrl = parsed.pairing.companionUrl || morningRoot.companionAppUrl;
+                    }
+                } catch (e) {}
             }
-        };
-        xhr.send();
+            disconnectSource(source);
+        }
+    }
+
+    function loadMorningState() {
+        stateReader.connectSource("cat \"${XDG_DATA_HOME:-$HOME/.local/share}/babe-kde/state.json\" 2>/dev/null");
     }
 
     Timer {
@@ -86,6 +95,9 @@ PlasmoidItem {
         onSelectMessage: function(msg) {
             morningRoot.currentMessageBody = msg.body;
             morningRoot.currentMessageBadge = msg.timeBadge;
+            if (msg.senderNote) {
+                morningRoot.currentMessageSender = msg.senderNote;
+            }
         }
     }
 
@@ -93,16 +105,20 @@ PlasmoidItem {
         id: pairingDialog
         pairingCode: morningRoot.pairingCode
         companionUrl: morningRoot.companionAppUrl
-        qrImagePath: morningRoot.qrCodeImagePath
-        isPaired: morningRoot.isPaired
     }
 
     fullRepresentation: Item {
         anchors.fill: parent
+        visible: morningRoot.onPrimarySpace
+        opacity: morningRoot.onPrimarySpace ? 1.0 : 0.0
+
+        Behavior on opacity {
+            NumberAnimation { duration: 180 }
+        }
 
         ColumnLayout {
             anchors.fill: parent
-            spacing: 20
+            spacing: Math.round(20 * morningRoot.uiScale)
 
             // =================================================================
             // CARTE 1 : "Le mot de ce matin" (Maquette 03 - Haut)
@@ -110,40 +126,42 @@ PlasmoidItem {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: 26
+                radius: Math.round(26 * morningRoot.uiScale)
                 color: "#221D26"
                 border.color: "#433642"
                 border.width: 1
+                clip: true
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 32
-                    spacing: 16
+                    anchors.margins: Math.round(30 * morningRoot.uiScale)
+                    spacing: Math.round(12 * morningRoot.uiScale)
 
                     // Ligne 1 : Badge Cœur Rose + "TOI & MOI" --- Pilule "Exemple · 07:30"
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 14
+                        spacing: Math.round(14 * morningRoot.uiScale)
 
                         Rectangle {
-                            width: 34
-                            height: 34
-                            radius: 10
+                            width: Math.max(24, Math.round(34 * morningRoot.uiScale))
+                            height: width
+                            radius: Math.round(10 * morningRoot.uiScale)
                             color: "#F2B8CC"
 
-                            Text {
+                            VectorIcon {
                                 anchors.centerIn: parent
-                                text: "♡"
-                                font.pixelSize: 17
-                                font.bold: true
+                                width: Math.round(parent.width * 0.5)
+                                height: width
+                                name: "heart"
                                 color: "#231A22"
+                                strokeWidth: 2.0
                             }
                         }
 
                         Text {
                             text: "TOI & MOI"
                             font.family: "Inter"
-                            font.pixelSize: 11
+                            font.pixelSize: Math.max(9, Math.round(11 * morningRoot.uiScale))
                             font.letterSpacing: 2.0
                             font.weight: Font.Medium
                             color: "#D9C8D1"
@@ -152,9 +170,9 @@ PlasmoidItem {
                         Item { Layout.fillWidth: true }
 
                         Rectangle {
-                            height: 30
-                            width: Math.max(135, timePillText.implicitWidth + 28)
-                            radius: 15
+                            height: Math.max(22, Math.round(30 * morningRoot.uiScale))
+                            width: Math.max(Math.round(124 * morningRoot.uiScale), timePillText.implicitWidth + Math.round(26 * morningRoot.uiScale))
+                            radius: height / 2
                             color: "#3F3242"
 
                             Text {
@@ -162,45 +180,54 @@ PlasmoidItem {
                                 anchors.centerIn: parent
                                 text: morningRoot.currentMessageBadge
                                 font.family: "Inter"
-                                font.pixelSize: 12
+                                font.pixelSize: Math.max(10, Math.round(12 * morningRoot.uiScale))
                                 color: "#DECED7"
                             }
                         }
                     }
 
-                    Item { Layout.preferredHeight: 4 }
-
                     // Titre "Le mot de ce matin" & Sous-titre
                     ColumnLayout {
-                        spacing: 6
+                        Layout.fillWidth: true
+                        Layout.topMargin: Math.round(4 * morningRoot.uiScale)
+                        spacing: Math.round(4 * morningRoot.uiScale)
+
                         Text {
                             text: Plasmoid.configuration.cardTitle || "Le mot de ce matin"
-                            font.family: "Playfair Display"
-                            font.pixelSize: 32
+                            font.family: morningRoot.serifFont
+                            font.pixelSize: Math.max(19, Math.round(34 * morningRoot.uiScale))
                             color: "#FAF5F7"
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
                         }
+
                         Text {
                             text: morningRoot.currentMessageSender || Plasmoid.configuration.partnerLabel
                             font.family: "Inter"
-                            font.pixelSize: 13
+                            font.pixelSize: Math.max(10, Math.round(13 * morningRoot.uiScale))
                             color: "#A898A1"
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
                         }
                     }
 
-                    Item { Layout.preferredHeight: 6 }
-
-                    // Corps du message entre guillemets français « ... » en Serif
-                    Text {
-                        id: quoteText
+                    // Corps du message entre guillemets français « ... » en Serif éditorial (sans aucun chevauchement)
+                    Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        verticalAlignment: Text.AlignVCenter
-                        text: "« " + morningRoot.currentMessageBody + " »"
-                        font.family: "Playfair Display"
-                        font.pixelSize: 22
-                        lineHeight: 1.42
-                        color: "#F7F1F4"
-                        wrapMode: Text.WordWrap
+                        clip: true
+
+                        Text {
+                            anchors.fill: parent
+                            verticalAlignment: Text.AlignVCenter
+                            text: "« " + morningRoot.currentMessageBody + " »"
+                            font.family: morningRoot.serifFont
+                            font.pixelSize: Math.max(13, Math.round(23 * morningRoot.uiScale))
+                            lineHeight: 1.38
+                            color: "#F7F1F4"
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideRight
+                        }
                     }
 
                     // Ligne de séparation fine
@@ -217,7 +244,7 @@ PlasmoidItem {
                         Text {
                             text: "À garder près de soi."
                             font.family: "Inter"
-                            font.pixelSize: 12
+                            font.pixelSize: Math.max(10, Math.round(12 * morningRoot.uiScale))
                             color: "#9E8F98"
                         }
 
@@ -226,7 +253,7 @@ PlasmoidItem {
                         Text {
                             text: "Tous les messages"
                             font.family: "Inter"
-                            font.pixelSize: 13
+                            font.pixelSize: Math.max(10, Math.round(13 * morningRoot.uiScale))
                             font.weight: Font.Medium
                             color: historyHover.containsMouse ? "#F2B8CC" : "#EAE0E5"
 
@@ -247,47 +274,49 @@ PlasmoidItem {
             // =================================================================
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 120
+                Layout.preferredHeight: Math.max(76, Math.round(118 * morningRoot.uiScale))
                 visible: Plasmoid.configuration.showPairingCard
-                radius: 24
+                radius: Math.round(24 * morningRoot.uiScale)
                 color: "#221D26"
                 border.color: "#433642"
                 border.width: 1
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 32
-                    anchors.rightMargin: 32
-                    spacing: 20
+                    anchors.leftMargin: Math.round(30 * morningRoot.uiScale)
+                    anchors.rightMargin: Math.round(30 * morningRoot.uiScale)
+                    spacing: Math.round(18 * morningRoot.uiScale)
 
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 6
+                        spacing: Math.round(4 * morningRoot.uiScale)
 
                         Text {
-                            text: morningRoot.isPaired
-                                  ? ("Appareil relié avec " + morningRoot.partnerName + " ♡")
-                                  : "Un rendez-vous chaque matin"
+                            text: "Un rendez-vous chaque matin"
                             font.family: "Inter"
-                            font.pixelSize: 17
+                            font.pixelSize: Math.max(12, Math.round(17 * morningRoot.uiScale))
                             font.weight: Font.DemiBold
                             color: "#FAF5F7"
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
                         }
 
                         Text {
                             text: "Elle t'écrit depuis son téléphone.\nSon message apparaît sur ton bureau."
                             font.family: "Inter"
-                            font.pixelSize: 13
-                            lineHeight: 1.35
+                            font.pixelSize: Math.max(10, Math.round(13 * morningRoot.uiScale))
+                            lineHeight: 1.32
                             color: "#A898A1"
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
                         }
                     }
 
                     // Bouton Rose Poudré "Relier nos appareils"
                     Rectangle {
-                        Layout.preferredWidth: 185
-                        Layout.preferredHeight: 46
-                        radius: 13
+                        Layout.preferredWidth: Math.max(132, Math.round(186 * morningRoot.uiScale))
+                        Layout.preferredHeight: Math.max(34, Math.round(46 * morningRoot.uiScale))
+                        radius: Math.round(13 * morningRoot.uiScale)
                         color: pairHover.containsMouse ? "#F8C8D9" : "#F2B8CC"
 
                         Behavior on color { ColorAnimation { duration: 130 } }
@@ -296,7 +325,7 @@ PlasmoidItem {
                             anchors.centerIn: parent
                             text: "Relier nos appareils"
                             font.family: "Inter"
-                            font.pixelSize: 13
+                            font.pixelSize: Math.max(10, Math.round(13 * morningRoot.uiScale))
                             font.weight: Font.DemiBold
                             color: "#231A22"
                         }

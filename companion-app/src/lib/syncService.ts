@@ -6,158 +6,113 @@ export interface MorningMessage {
   scheduledFor: string;
   dateLabel: string;
   isDelivered: boolean;
-  isFavorite: boolean;
 }
 
-export interface AlbumPhoto {
+export interface SouvenirPhoto {
   id: string;
-  url: string;
   caption: string;
-  source: 'app' | 'gphotos' | 'local';
+  source: 'app' | 'local';
   dateLabel: string;
+  imageUrl?: string;
   isFavorite?: boolean;
-  isMenuCover?: boolean;
 }
 
-export interface CoupleSharedState {
-  pairingCode: string;
-  googlePhotosUrl: string;
-  googlePhotosTitle: string;
+export interface DaemonStateResponse {
+  pairing: {
+    code: string;
+    companionUrl: string;
+  };
   latestMessage: MorningMessage;
   messages: MorningMessage[];
-  photos: AlbumPhoto[];
+  pendingScheduledMessages: MorningMessage[];
+  photos: SouvenirPhoto[];
 }
 
-export const DEFAULT_PHOTOS: AlbumPhoto[] = [
-  {
-    id: 'demo-photo-1',
-    url: 'https://images.unsplash.com/photo-1518199266791-5375a83190b7?auto=format&fit=crop&w=900&q=80',
-    caption: 'Notre petit coin à nous.',
-    source: 'app',
-    dateLabel: 'Vendredi 27 novembre',
-    isFavorite: true,
-    isMenuCover: true,
-  },
-  {
-    id: 'demo-photo-2',
-    url: 'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?auto=format&fit=crop&w=900&q=80',
-    caption: 'Un coucher de soleil ensemble.',
-    source: 'gphotos',
-    dateLabel: 'Google Photos',
-    isFavorite: true,
-  },
-  {
-    id: 'demo-photo-3',
-    url: 'https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=900&q=80',
-    caption: 'Dimanche matin, café à deux.',
-    source: 'local',
-    dateLabel: 'Dossier Images',
-    isFavorite: false,
-  },
-];
-
-const STORAGE_KEY = 'babe_kde_shared_state_v1';
-const DAEMON_BASE_URL = 'http://localhost:8765';
-
-const INITIAL_MESSAGE: MorningMessage = {
-  id: 'msg-initial-1',
-  body: "Coucou mon amour,\nJ'espère que tu as bien dormi.\nUn petit mot pour te rappeler que je t’aime.\nPasse une belle journée.",
-  senderNote: "Un message d'elle, rien que pour toi.",
-  timeBadge: 'Exemple · 07:30',
-  scheduledFor: '07:30',
-  dateLabel: 'Vendredi 27 novembre',
-  isDelivered: true,
-  isFavorite: true,
-};
-
-export function loadLocalState(): CoupleSharedState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      return JSON.parse(raw) as CoupleSharedState;
-    }
-  } catch {
-    // ignore storage errors
-  }
-
-  return {
-    pairingCode: 'TOI-MOI-2711',
-    googlePhotosUrl: '',
-    googlePhotosTitle: '',
-    latestMessage: INITIAL_MESSAGE,
-    messages: [INITIAL_MESSAGE],
-    photos: [],
-  };
+function apiBase(): string {
+  // Servi directement par babe-kde-syncd (:8765) ou via le proxy Vite en dev
+  return '';
 }
 
-export function saveLocalState(state: CoupleSharedState): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // ignore quota errors
+export function getInitialPairingCode(): string {
+  const params = new URLSearchParams(window.location.search);
+  const fromUrl = params.get('pair');
+  if (fromUrl && fromUrl.trim()) {
+    localStorage.setItem('babe_kde_pair_code', fromUrl.trim());
+    return fromUrl.trim();
   }
+  return localStorage.getItem('babe_kde_pair_code') || 'TOI-MOI-2711';
 }
 
-export async function pushMessageToDaemonOrCloud(
-  pairingCode: string,
-  body: string,
-  senderNote: string,
-  scheduledTime: string,
-  deliverImmediately: boolean
-): Promise<void> {
-  try {
-    await fetch(`${DAEMON_BASE_URL}/api/messages`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        pairingCode,
-        body,
-        senderNote,
-        scheduledTime,
-        deliverImmediately,
-      }),
-    });
-  } catch {
-    // Démon local non démarré sur cette machine : persisté dans localStorage
+export async function fetchDaemonState(): Promise<DaemonStateResponse> {
+  const res = await fetch(`${apiBase()}/api/state`);
+  if (!res.ok) {
+    throw new Error(`Statut HTTP ${res.status}`);
   }
+  return (await res.json()) as DaemonStateResponse;
 }
 
-export async function pushPhotoToDaemonOrCloud(
-  pairingCode: string,
-  caption: string,
-  imageDataUrl: string,
-  setAsFavorite: boolean
-): Promise<void> {
-  try {
-    await fetch(`${DAEMON_BASE_URL}/api/photos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        pairingCode,
-        caption,
-        imageDataUrl,
-        setAsFavorite,
-      }),
-    });
-  } catch {
-    // Fallback local
+export async function sendMorningMessage(params: {
+  pairingCode: string;
+  body: string;
+  senderNote: string;
+  scheduledTime: string;
+  deliverImmediately: boolean;
+}): Promise<DaemonStateResponse> {
+  const res = await fetch(`${apiBase()}/api/messages`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const payload = await res.json();
+  if (!res.ok || !payload.ok) {
+    throw new Error(payload.error || 'Impossible d’envoyer le message.');
   }
+  return payload.state as DaemonStateResponse;
 }
 
-export async function pushGooglePhotosAlbumToDaemon(
-  pairingCode: string,
-  sharedUrl: string
-): Promise<void> {
-  try {
-    await fetch(`${DAEMON_BASE_URL}/api/google-photos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        pairingCode,
-        sharedUrl,
-      }),
-    });
-  } catch {
-    // Fallback local
+export async function uploadSouvenirPhoto(params: {
+  pairingCode: string;
+  caption: string;
+  imageDataUrl: string;
+  setAsFavorite: boolean;
+}): Promise<DaemonStateResponse> {
+  const res = await fetch(`${apiBase()}/api/photos`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const payload = await res.json();
+  if (!res.ok || !payload.ok) {
+    throw new Error(payload.error || 'Impossible d’envoyer la photo.');
   }
+  return payload.state as DaemonStateResponse;
+}
+
+/** Redimensionne proprement une photo mobile haute définition avant l'envoi local Wi-Fi. */
+export function compressImageFile(file: File, maxDim = 1600, quality = 0.88): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Lecture du fichier impossible.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Image non supportée.'));
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.round(img.width * scale);
+        const h = Math.round(img.height * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
 }

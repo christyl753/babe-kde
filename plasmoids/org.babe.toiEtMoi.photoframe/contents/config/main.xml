@@ -6,10 +6,7 @@
   <kcfgfile name=""/>
   <group name="General">
     <entry name="slideshowIntervalSec" type="Int">
-      <default>15</default>
-    </entry>
-    <entry name="autoPlaySlideshow" type="Bool">
-      <default>true</default>
+      <default>20</default>
     </entry>
     <entry name="cardKicker" type="String">
       <default>LE PLUS BEAU DU DÉCOR</default>
@@ -20,11 +17,11 @@
     <entry name="cardSubtitle" type="String">
       <default>Notre petit coin à nous.</default>
     </entry>
-    <entry name="googlePhotosSharedUrl" type="String">
-      <default></default>
-    </entry>
     <entry name="localAlbumFolder" type="String">
       <default>~/Images/Nos souvenirs</default>
+    </entry>
+    <entry name="onlyOnFirstDesktop" type="Bool">
+      <default>true</default>
     </entry>
   </group>
 </kcfg>

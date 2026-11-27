@@ -1,33 +1,57 @@
 import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
+import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as P5Support
+import org.kde.taskmanager as TaskManager
 
 PlasmoidItem {
     id: musicRoot
 
-    Plasmoid.backgroundHints: "NoBackground"
+    Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
     preferredRepresentation: fullRepresentation
 
-    Layout.minimumWidth: 320
-    Layout.minimumHeight: 118
-    Layout.preferredWidth: 380
-    Layout.preferredHeight: 132
+    Layout.minimumWidth: 220
+    Layout.minimumHeight: 88
+    Layout.preferredWidth: 370
+    Layout.preferredHeight: 120
+
+    TaskManager.VirtualDesktopInfo {
+        id: virtualDesktopInfo
+    }
+
+    readonly property bool onPrimarySpace: !Plasmoid.configuration.onlyOnFirstDesktop
+        || !virtualDesktopInfo.desktopIds
+        || virtualDesktopInfo.desktopIds.length <= 1
+        || virtualDesktopInfo.currentDesktop === virtualDesktopInfo.desktopIds[0]
+
+    readonly property real uiScale: Math.max(0.62, Math.min(1.22, Math.min(width / 365.0, height / 118.0)))
 
     property string currentTrack: "Aucun titre en cours"
     property bool isPlaying: false
+    property string detectedPlayerLabel: Plasmoid.configuration.playerName || "Elisa"
+    property string detectedPlayerBin: "elisa"
 
     P5Support.DataSource {
         id: executable
         engine: "executable"
         connectedSources: []
         onNewData: function(source, data) {
-            if (source.indexOf("playerctl metadata") !== -1) {
-                var out = (data["stdout"] || "").trim();
-                musicRoot.currentTrack = out.length > 0 ? out : "Aucun titre en cours";
-            } else if (source.indexOf("playerctl status") !== -1) {
-                var st = (data["stdout"] || "").trim();
+            if (source.indexOf("BABE_MPRIS_POLL") !== -1) {
+                var lines = (data["stdout"] || "").trim().split("\n");
+                var st = (lines[0] || "").trim();
+                var track = (lines[1] || "").trim();
                 musicRoot.isPlaying = (st === "Playing");
+                musicRoot.currentTrack = (track.length > 0 && track !== "—") ? track : "Aucun titre en cours";
+            } else if (source.indexOf("BABE_DETECT_PLAYER") !== -1) {
+                var p = (data["stdout"] || "").trim();
+                if (p === "vlc") {
+                    musicRoot.detectedPlayerBin = "vlc";
+                    musicRoot.detectedPlayerLabel = "VLC";
+                } else if (p === "elisa") {
+                    musicRoot.detectedPlayerBin = "elisa";
+                    musicRoot.detectedPlayerLabel = "Elisa";
+                }
             }
             disconnectSource(source);
         }
@@ -36,90 +60,105 @@ PlasmoidItem {
         }
     }
 
+    Component.onCompleted: {
+        executable.exec("if command -v elisa >/dev/null 2>&1; then echo elisa; elif command -v vlc >/dev/null 2>&1; then echo vlc; fi # BABE_DETECT_PLAYER");
+    }
+
     Timer {
-        interval: 3000
+        interval: 2500
         running: true
         repeat: true
         triggeredOnStart: true
         onTriggered: {
-            executable.exec("playerctl metadata --format '{{ artist }} — {{ title }}' 2>/dev/null");
-            executable.exec("playerctl status 2>/dev/null");
+            executable.exec("sh -c 'st=$(playerctl status 2>/dev/null || echo Stopped); tr=$(playerctl metadata --format \"{{ artist }} — {{ title }}\" 2>/dev/null || true); printf \"%s\\n%s\\n\" \"$st\" \"$tr\"' # BABE_MPRIS_POLL");
         }
     }
 
     fullRepresentation: Item {
         anchors.fill: parent
+        visible: musicRoot.onPrimarySpace
+        opacity: musicRoot.onPrimarySpace ? 1.0 : 0.0
+
+        Behavior on opacity {
+            NumberAnimation { duration: 180 }
+        }
 
         Rectangle {
             anchors.fill: parent
-            radius: 22
+            radius: Math.round(22 * musicRoot.uiScale)
             color: "#221D26"
             border.color: "#433642"
             border.width: 1
+            clip: true
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 20
-                anchors.rightMargin: 20
-                anchors.topMargin: 16
-                anchors.bottomMargin: 14
-                spacing: 12
+                anchors.leftMargin: Math.round(20 * musicRoot.uiScale)
+                anchors.rightMargin: Math.round(20 * musicRoot.uiScale)
+                anchors.topMargin: Math.round(14 * musicRoot.uiScale)
+                anchors.bottomMargin: Math.round(12 * musicRoot.uiScale)
+                spacing: Math.round(10 * musicRoot.uiScale)
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 14
+                    spacing: Math.round(14 * musicRoot.uiScale)
 
-                    // Icône note de musique dans carré prune
+                    // Icône note de musique vectorielle dans carré prune
                     Rectangle {
-                        width: 44
-                        height: 44
-                        radius: 12
+                        width: Math.max(32, Math.round(42 * musicRoot.uiScale))
+                        height: width
+                        radius: Math.round(12 * musicRoot.uiScale)
                         color: "#3F313D"
 
-                        Text {
+                        VectorIcon {
                             anchors.centerIn: parent
-                            text: "♫"
-                            font.pixelSize: 18
+                            width: Math.round(parent.width * 0.44)
+                            height: width
+                            name: "music"
                             color: "#F2B8CC"
+                            strokeWidth: 1.8
                         }
                     }
 
                     // Titre "Votre playlist à deux" + piste en cours
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 3
+                        spacing: Math.round(2 * musicRoot.uiScale)
 
                         Text {
                             text: Plasmoid.configuration.playlistTitle || "Votre playlist à deux"
                             font.family: "Inter"
-                            font.pixelSize: 14
+                            font.pixelSize: Math.max(11, Math.round(14 * musicRoot.uiScale))
                             font.weight: Font.Medium
                             color: "#FAF5F7"
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
                         }
 
                         Text {
                             text: musicRoot.currentTrack
                             font.family: "Inter"
-                            font.pixelSize: 12
+                            font.pixelSize: Math.max(9, Math.round(12 * musicRoot.uiScale))
                             color: "#9E8F98"
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
                     }
 
-                    // Bouton Rond Rose Play/Pause
+                    // Bouton Rond Rose Play/Pause vectoriel
                     Rectangle {
-                        width: 38
-                        height: 38
-                        radius: 19
+                        width: Math.max(28, Math.round(38 * musicRoot.uiScale))
+                        height: width
+                        radius: width / 2
                         color: playHover.containsMouse ? "#F8C8D9" : "#F2B8CC"
 
-                        Text {
+                        VectorIcon {
                             anchors.centerIn: parent
-                            text: musicRoot.isPlaying ? "⏸" : "▷"
-                            font.pixelSize: 15
-                            font.bold: true
+                            width: Math.round(parent.width * 0.42)
+                            height: width
+                            name: musicRoot.isPlaying ? "pause" : "play"
                             color: "#231A22"
+                            strokeWidth: 2.0
                         }
 
                         MouseArea {
@@ -128,8 +167,7 @@ PlasmoidItem {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                executable.exec("playerctl play-pause || elisa &");
-                                musicRoot.isPlaying = !musicRoot.isPlaying;
+                                executable.exec("playerctl play-pause 2>/dev/null || (nohup " + musicRoot.detectedPlayerBin + " >/dev/null 2>&1 &)");
                             }
                         }
                     }
@@ -142,14 +180,14 @@ PlasmoidItem {
                     color: "#332B36"
                 }
 
-                // Pied de carte : "Elisa" --- "Une bande-son pour nous."
+                // Pied de carte : Lecteur installé --- "Une bande-son pour nous."
                 RowLayout {
                     Layout.fillWidth: true
 
                     Text {
-                        text: Plasmoid.configuration.playerName || "Elisa"
+                        text: musicRoot.detectedPlayerLabel
                         font.family: "Inter"
-                        font.pixelSize: 11
+                        font.pixelSize: Math.max(9, Math.round(11 * musicRoot.uiScale))
                         color: "#A898A1"
                     }
 
@@ -158,7 +196,7 @@ PlasmoidItem {
                     Text {
                         text: Plasmoid.configuration.playerTagline || "Une bande-son pour nous."
                         font.family: "Inter"
-                        font.pixelSize: 11
+                        font.pixelSize: Math.max(9, Math.round(11 * musicRoot.uiScale))
                         color: "#A898A1"
                     }
                 }

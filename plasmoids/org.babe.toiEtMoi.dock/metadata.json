@@ -1,0 +1,22 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "couple@toietmoi.local",
+                "Name": "Toi & moi"
+            }
+        ],
+        "Category": "Windows and Tasks",
+        "Description": "Barre dock inférieure sur mesure fidèle aux maquettes 02 & 03 (raccourcis vectoriels, bureaux 01 Notre espace / 02, statut & horloge 24h)",
+        "FormFactors": [
+            "horizontal"
+        ],
+        "Icon": "preferences-desktop-Activities",
+        "Id": "org.babe.toiEtMoi.dock",
+        "License": "MIT",
+        "Name": "Dock Barre · Toi & moi",
+        "Version": "2.0.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

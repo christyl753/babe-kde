@@ -8,9 +8,11 @@ echo "→ Désinstallation des composants KDE 'Toi & moi'..."
 
 systemctl --user disable --now babe-kde-syncd.service 2>/dev/null || true
 rm -f "$CONFIG_HOME/systemd/user/babe-kde-syncd.service"
+systemctl --user daemon-reload 2>/dev/null || true
 
 PLASMOIDS=(
     "org.babe.toiEtMoi.launcher"
+    "org.babe.toiEtMoi.dock"
     "org.babe.toiEtMoi.photoframe"
     "org.babe.toiEtMoi.morningmessage"
     "org.babe.toiEtMoi.header"
@@ -18,7 +20,8 @@ PLASMOIDS=(
 )
 
 for pid in "${PLASMOIDS[@]}"; do
-    kpackagetool6 -t Plasma/Applet -r "$pid" 2>/dev/null || rm -rf "$DATA_HOME/plasma/plasmoids/$pid"
+    kpackagetool6 -t Plasma/Applet -r "$pid" 2>/dev/null || true
+    rm -rf "$DATA_HOME/plasma/plasmoids/$pid"
 done
 
 rm -f "$DATA_HOME/color-schemes/ToiEtMoi.colors"

@@ -12,5 +12,8 @@
       <default>Un peu de nous,
 partout.</default>
     </entry>
+    <entry name="onlyOnFirstDesktop" type="Bool">
+      <default>true</default>
+    </entry>
   </group>
 </kcfg>

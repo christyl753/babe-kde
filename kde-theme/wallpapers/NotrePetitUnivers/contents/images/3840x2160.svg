@@ -1,23 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3840 2160" width="3840" height="2160">
   <defs>
     <linearGradient id="bgBase" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#201923"/>
-      <stop offset="45%" stop-color="#332531"/>
-      <stop offset="78%" stop-color="#4B3743"/>
-      <stop offset="100%" stop-color="#6A505D"/>
+      <stop offset="0%" stop-color="#1E1A26"/>
+      <stop offset="42%" stop-color="#2F2331"/>
+      <stop offset="76%" stop-color="#4B3745"/>
+      <stop offset="100%" stop-color="#6B515F"/>
     </linearGradient>
-    <radialGradient id="glowRight" cx="82%" cy="56%" r="58%">
-      <stop offset="0%" stop-color="#8A6877" stop-opacity="0.55"/>
-      <stop offset="50%" stop-color="#5B424F" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#201923" stop-opacity="0"/>
+    <radialGradient id="glowRight" cx="84%" cy="54%" r="56%">
+      <stop offset="0%" stop-color="#8C6A7A" stop-opacity="0.58"/>
+      <stop offset="48%" stop-color="#5D4452" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#1E1A26" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="glowBottom" cx="55%" cy="92%" r="50%">
-      <stop offset="0%" stop-color="#7C5B6A" stop-opacity="0.42"/>
-      <stop offset="100%" stop-color="#201923" stop-opacity="0"/>
+    <radialGradient id="glowBottom" cx="56%" cy="94%" r="52%">
+      <stop offset="0%" stop-color="#7D5C6B" stop-opacity="0.44"/>
+      <stop offset="100%" stop-color="#1E1A26" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="glowTopLeft" cx="15%" cy="18%" r="48%">
-      <stop offset="0%" stop-color="#19141C" stop-opacity="0.72"/>
-      <stop offset="100%" stop-color="#2A2029" stop-opacity="0"/>
+    <radialGradient id="glowTopLeft" cx="12%" cy="14%" r="50%">
+      <stop offset="0%" stop-color="#1A1622" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#281F2A" stop-opacity="0"/>
     </radialGradient>
   </defs>
   <rect width="3840" height="2160" fill="url(#bgBase)"/>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests unitaires et simulation d'API pour babe-kde-syncd (messages du matin, photos, Google Photos)."""
+"""Tests unitaires pour babe-kde-syncd (messages immédiats/programmés, souvenirs locaux, vérification code couple)."""
 
 import base64
 import tempfile
@@ -7,94 +7,78 @@ import unittest
 from pathlib import Path
 
 from babe_kde_syncd import BabeKdeStateManager
-from google_photos_sync import extract_photos_from_shared_album_html
+
+
+TINY_PNG = (
+    "data:image/png;base64,"
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
 
 
 class TestBabeKdeSyncDaemon(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp_dir = tempfile.TemporaryDirectory()
-        self.base_path = Path(self.tmp_dir.name)
-        self.data_dir = self.base_path / "data"
-        self.souvenirs_dir = self.base_path / "souvenirs"
+        base = Path(self.tmp_dir.name)
         self.manager = BabeKdeStateManager(
-            data_dir=self.data_dir,
-            souvenirs_dir=self.souvenirs_dir,
-            companion_url="https://toietmoi.app",
-            pairing_code="TOI-MOI-7777",
+            data_dir=base / "data",
+            souvenirs_dir=base / "souvenirs",
+            www_dir=base / "www",
+            companion_url="http://192.168.1.42:8765",
+            pairing_code="TOI-MOI-2711",
         )
 
     def tearDown(self) -> None:
         self.tmp_dir.cleanup()
 
-    def test_initial_state_and_immediate_morning_message(self) -> None:
+    def test_initial_state_and_immediate_message(self) -> None:
         self.assertTrue(self.manager.state_file.exists())
-        self.assertEqual(self.manager.state["pairing"]["code"], "TOI-MOI-7777")
+        self.assertEqual(
+            self.manager.state["pairing"]["companionUrl"],
+            "http://192.168.1.42:8765/?pair=TOI-MOI-2711",
+        )
 
         msg = self.manager.add_morning_message(
-            body="Bonjour mon cœur, passe une merveilleuse journée sur Nobara KDE !",
-            sender_note="Ton amour, dès le réveil.",
-            scheduled_time="07:30",
+            body="Coucou mon amour, belle journée à toi !",
+            sender_note="Un message d'elle, rien que pour toi.",
             deliver_immediately=True,
         )
         self.assertTrue(msg["isDelivered"])
         self.assertEqual(self.manager.state["latestMessage"]["body"], msg["body"])
-        self.assertGreaterEqual(len(self.manager.state["messages"]), 2)
+        self.assertTrue(self.manager.verify_code("toi-moi-2711"))
+        self.assertFalse(self.manager.verify_code("MAUVAIS-CODE"))
 
-    def test_scheduled_morning_message_delivery_at_0730(self) -> None:
+    def test_scheduled_morning_message_delivery(self) -> None:
         msg = self.manager.add_morning_message(
-            body="Petit mot programmé la veille pour ton réveil à 07:30 ♡",
+            body="Petit mot programmé pour 07:30",
             scheduled_time="07:30",
             deliver_immediately=False,
         )
         self.assertFalse(msg["isDelivered"])
-        self.assertEqual(len(self.manager.state["pendingScheduledMessages"]), 1)
+        target_date = msg["deliverOnDate"]
 
-        # À 06:45, le message ne doit pas encore être délivré
-        early = self.manager.check_due_scheduled_messages(current_hhmm="06:45")
+        early = self.manager.check_due_scheduled_messages(current_hhmm="06:45", current_date_iso=target_date)
         self.assertEqual(len(early), 0)
 
-        # À 07:30, le message est publié sur le bureau KDE
-        due = self.manager.check_due_scheduled_messages(current_hhmm="07:30")
+        due = self.manager.check_due_scheduled_messages(current_hhmm="07:30", current_date_iso=target_date)
         self.assertEqual(len(due), 1)
         self.assertEqual(self.manager.state["latestMessage"]["body"], msg["body"])
         self.assertEqual(len(self.manager.state["pendingScheduledMessages"]), 0)
 
-    def test_add_photo_from_companion_and_local_folder(self) -> None:
-        # 1x1 pixel PNG base64
-        tiny_png = (
-            "data:image/png;base64,"
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
-        )
+    def test_photo_saved_in_souvenirs_and_scanned(self) -> None:
         photo = self.manager.add_photo_from_companion(
-            caption="Week-end à deux",
-            image_data_url=tiny_png,
+            caption="Notre week-end",
+            image_data_url=TINY_PNG,
             set_as_favorite=True,
         )
-        self.assertTrue(Path(photo["localPath"]).exists())
-        self.assertEqual(self.manager.state["favoritePhoto"]["caption"], "Week-end à deux")
+        saved_file = Path(photo["localPath"])
+        self.assertTrue(saved_file.exists())
+        self.assertEqual(saved_file.parent, self.manager.souvenirs_dir)
+        self.assertEqual(self.manager.state["favoritePhoto"]["caption"], "Notre week-end")
 
-        # Ajout d'un fichier dans ~/Images/Nos souvenirs
-        sample_local = self.souvenirs_dir / "Vacances_Ete.png"
-        sample_local.write_bytes(base64.b64decode(tiny_png.split(",", 1)[1]))
-        added_count = self.manager.scan_local_souvenirs_folder()
-        self.assertEqual(added_count, 1)
-
-    def test_google_photos_html_extractor(self) -> None:
-        fake_html = """
-        <html>
-          <head><meta property="og:title" content="Toi &amp; Moi · Souvenirs 2026"/></head>
-          <body>
-            <script>
-              var data = ["https://lh3.googleusercontent.com/pw/AP1GczTestPhotoOne123456789",
-                          "https://lh3.googleusercontent.com/pw/AP1GczTestPhotoTwo987654321"];
-            </script>
-          </body>
-        </html>
-        """
-        extracted = extract_photos_from_shared_album_html(fake_html)
-        self.assertEqual(extracted["albumTitle"], "Toi & Moi · Souvenirs 2026")
-        self.assertEqual(len(extracted["photoUrls"]), 2)
-        self.assertTrue(extracted["photoUrls"][0].endswith("=w1600-h1600"))
+        extra = self.manager.souvenirs_dir / "Balade_Soir.png"
+        extra.write_bytes(base64.b64decode(TINY_PNG.split(",", 1)[1]))
+        added = self.manager.scan_local_souvenirs_folder()
+        self.assertEqual(added, 1)
 
 
 if __name__ == "__main__":

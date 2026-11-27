@@ -8,12 +8,17 @@
             }
         ],
         "Category": "Application Launchers",
-        "Description": "Menu d'applications KDE Plasma 6 avec cadre photo personnel et raccourcis essentiels — Toi & moi",
+        "Description": "Menu d'applications KDE Plasma 6 fidèle à la maquette Toi & moi (ouverture au clic et touche Windows/Meta)",
+        "FormFactors": [
+            "desktop",
+            "horizontal",
+            "vertical"
+        ],
         "Icon": "emblem-favorite-symbolic",
         "Id": "org.babe.toiEtMoi.launcher",
         "License": "MIT",
         "Name": "Menu KDE · Toi & moi",
-        "Version": "1.0.0"
+        "Version": "2.0.0"
     },
     "X-Plasma-API-Minimum-Version": "6.0",
     "X-Plasma-Provides": [
