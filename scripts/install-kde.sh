@@ -150,6 +150,13 @@ if "$QDBUS_BIN" org.kde.plasmashell /PlasmaShell >/dev/null 2>&1; then
 
     python3 "$REPO_ROOT/scripts/configure-plasma-exact.py" || true
 
+    # Purge le cache SVG Plasma pour charger immédiatement les icônes vectorielles ToiEtMoi
+    rm -f "$HOME/.cache/plasma_theme_ToiEtMoi"*.kcache "$HOME/.cache/icon-cache.kcache" 2>/dev/null || true
+
+    # Recharge kglobalaccel pour que la touche Windows (Meta / Alt+F1) active immédiatement le nouveau menu
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl --user restart plasma-kglobalaccel.service >/dev/null 2>&1 || true
+    fi
     "$QDBUS_BIN" org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
     "$QDBUS_BIN" org.kde.KWin /KWin setCurrentDesktop 1 >/dev/null 2>&1 || true
 

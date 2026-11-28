@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="32" viewBox="0 0 128 32">
+  <defs>
+    <style id="current-color-scheme" type="text/css">
+      .ColorScheme-Text { color:#E6DCE1; }
+      .ColorScheme-Highlight { color:#F2B8CC; }
+    </style>
+  </defs>
+
+  <!-- notification-inactive / empty -->
+  <g id="notification-inactive" transform="translate(0,0)">
+    <rect width="22" height="22" fill="none"/>
+    <path d="M 5.5,15.5 L 16.5,15.5 L 15.2,13.4 L 15.2,9.6 A 4.2,4.2 0 0 0 6.8,9.6 L 6.8,13.4 Z" fill="none" stroke="#E6DCE1" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M 9.4,16.8 A 1.8,1.8 0 0 0 12.6,16.8" fill="none" stroke="#E6DCE1" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+  <g id="notification-empty" transform="translate(26,0)">
+    <rect width="22" height="22" fill="none"/>
+    <path d="M 5.5,15.5 L 16.5,15.5 L 15.2,13.4 L 15.2,9.6 A 4.2,4.2 0 0 0 6.8,9.6 L 6.8,13.4 Z" fill="none" stroke="#E6DCE1" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M 9.4,16.8 A 1.8,1.8 0 0 0 12.6,16.8" fill="none" stroke="#E6DCE1" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- notification-active (pastille rose poudré) -->
+  <g id="notification-active" transform="translate(52,0)">
+    <rect width="22" height="22" fill="none"/>
+    <path d="M 5.5,15.5 L 16.5,15.5 L 15.2,13.4 L 15.2,9.6 A 4.2,4.2 0 0 0 6.8,9.6 L 6.8,13.4 Z" fill="none" stroke="#E6DCE1" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M 9.4,16.8 A 1.8,1.8 0 0 0 12.6,16.8" fill="none" stroke="#E6DCE1" stroke-width="1.5" stroke-linecap="round"/>
+    <circle cx="16.2" cy="6.2" r="2.6" fill="#F2B8CC"/>
+  </g>
+
+  <!-- notification-disabled -->
+  <g id="notification-disabled" transform="translate(78,0)">
+    <rect width="22" height="22" fill="none"/>
+    <path d="M 5.5,15.5 L 16.5,15.5 L 15.2,13.4 L 15.2,9.6 A 4.2,4.2 0 0 0 6.8,9.6 L 6.8,13.4 Z" fill="none" stroke="#8E7F88" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M 4.5,4.5 L 17.5,17.5" fill="none" stroke="#F2B8CC" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+</svg>

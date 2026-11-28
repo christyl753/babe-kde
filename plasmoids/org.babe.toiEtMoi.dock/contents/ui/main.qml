@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls as QQC2
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
@@ -14,7 +15,7 @@ PlasmoidItem {
 
     Layout.fillWidth: true
     Layout.fillHeight: true
-    Layout.minimumWidth: 480
+    Layout.minimumWidth: 360
     Layout.minimumHeight: 40
 
     TaskManager.VirtualDesktopInfo {
@@ -25,6 +26,9 @@ PlasmoidItem {
         id: tasksModel
         virtualDesktop: vdi.currentDesktop
         filterByVirtualDesktop: true
+        filterByScreen: false
+        filterByActivity: false
+        groupMode: TaskManager.TasksModel.GroupDisabled
     }
 
     readonly property int currentDesktopNumber: {
@@ -37,15 +41,10 @@ PlasmoidItem {
         return 1;
     }
 
-    property string browserCmd: "firefox"
+    property string browserCmd: "gtk-launch firefox || firefox"
     property string browserMatch: "firefox"
-    property string musicCmd: "elisa"
+    property string musicCmd: "gtk-launch org.kde.elisa || elisa"
     property string musicMatch: "elisa"
-
-    property bool audioMuted: false
-    property int batteryPercent: -1
-    property string time24Text: "21:08"
-    property string shortDateText: "27/11/2026"
 
     P5Support.DataSource {
         id: executable
@@ -56,21 +55,16 @@ PlasmoidItem {
             if (source.indexOf("BABE_DOCK_APPS") !== -1) {
                 var parts = out.split("|");
                 if (parts[0] === "brave-stable") {
-                    dockRoot.browserCmd = "brave-browser-stable";
+                    dockRoot.browserCmd = "gtk-launch brave-browser || gtk-launch com.brave.Browser || brave-browser-stable";
                     dockRoot.browserMatch = "brave";
                 } else if (parts[0] === "brave") {
-                    dockRoot.browserCmd = "brave-browser";
+                    dockRoot.browserCmd = "gtk-launch brave-browser || brave-browser";
                     dockRoot.browserMatch = "brave";
                 }
                 if (parts[1] === "vlc") {
-                    dockRoot.musicCmd = "vlc";
+                    dockRoot.musicCmd = "gtk-launch vlc || vlc";
                     dockRoot.musicMatch = "vlc";
                 }
-            } else if (source.indexOf("BABE_DOCK_SYS") !== -1) {
-                var lines = out.split("\n");
-                dockRoot.audioMuted = ((lines[0] || "").indexOf("MUTED") !== -1);
-                var bat = parseInt(lines[1] || "-1", 10);
-                dockRoot.batteryPercent = isNaN(bat) ? -1 : bat;
             }
             disconnectSource(source);
         }
@@ -79,68 +73,72 @@ PlasmoidItem {
         }
     }
 
-    function updateDockClock() {
-        var now = new Date();
-        var hh = String(now.getHours()).padStart(2, "0");
-        var mm = String(now.getMinutes()).padStart(2, "0");
-        var dd = String(now.getDate()).padStart(2, "0");
-        var mo = String(now.getMonth() + 1).padStart(2, "0");
-        var yyyy = String(now.getFullYear());
-        dockRoot.time24Text = hh + ":" + mm;
-        dockRoot.shortDateText = dd + "/" + mo + "/" + yyyy;
-    }
-
-    function pollSystemStatus() {
-        executable.exec("sh -c 'wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null || echo OK; cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -n1 || echo -1' # BABE_DOCK_SYS");
-    }
-
     Component.onCompleted: {
         executable.exec("sh -c 'b=firefox; [ -f /usr/share/applications/firefox.desktop ] || command -v firefox >/dev/null 2>&1 || { if [ -f /usr/share/applications/brave-browser.desktop ] || [ -L /usr/bin/brave-browser-stable ]; then b=brave-stable; fi; }; m=elisa; [ -f /usr/share/applications/org.kde.elisa.desktop ] || command -v elisa >/dev/null 2>&1 || { command -v vlc >/dev/null 2>&1 && m=vlc; }; printf \"%s|%s\" \"$b\" \"$m\"' # BABE_DOCK_APPS");
-        updateDockClock();
-        pollSystemStatus();
-    }
-
-    Timer {
-        interval: 5000
-        running: true
-        repeat: true
-        onTriggered: {
-            dockRoot.updateDockClock();
-            dockRoot.pollSystemStatus();
-        }
     }
 
     function switchDesktop(num) {
-        executable.exec("qdbus-qt6 org.kde.KWin /KWin setCurrentDesktop " + num + " || qdbus org.kde.KWin /KWin setCurrentDesktop " + num);
+        var total = Math.max(1, vdi.numberOfDesktops);
+        var clamped = Math.max(1, Math.min(total, num));
+        executable.exec("qdbus-qt6 org.kde.KWin /KWin setCurrentDesktop " + clamped + " || qdbus org.kde.KWin /KWin setCurrentDesktop " + clamped);
+    }
+
+    function addDesktop() {
+        var pos = Math.max(1, vdi.numberOfDesktops);
+        var nextNum = pos + 1;
+        var label = nextNum < 10 ? ("0" + nextNum) : String(nextNum);
+        executable.exec("qdbus-qt6 org.kde.KWin /VirtualDesktopManager org.kde.KWin.VirtualDesktopManager.createDesktop " + pos + " \"" + label + "\"");
+    }
+
+    function closeDesktopByIndex(idx) {
+        if (!vdi.desktopIds || vdi.desktopIds.length <= 1 || idx < 0 || idx >= vdi.desktopIds.length) {
+            return;
+        }
+        var targetId = String(vdi.desktopIds[idx]);
+        executable.exec("qdbus-qt6 org.kde.KWin /VirtualDesktopManager org.kde.KWin.VirtualDesktopManager.removeDesktop \"" + targetId + "\"");
     }
 
     function runDetached(cmd) {
         executable.exec("nohup sh -c " + JSON.stringify(cmd) + " >/dev/null 2>&1 &");
     }
 
-    function isAppOpen(keyword) {
-        var k = keyword.toLowerCase();
-        for (var i = 0; i < tasksModel.count; i++) {
-            var idx = tasksModel.index(i, 0);
-            var appId = String(tasksModel.data(idx, TaskManager.AbstractTasksModel.AppId) || "").toLowerCase();
-            var appName = String(tasksModel.data(idx, TaskManager.AbstractTasksModel.AppName) || "").toLowerCase();
-            if (appId.indexOf(k) !== -1 || appName.indexOf(k) !== -1) {
+    function isPinnedKeyword(appId, appName) {
+        var idL = String(appId || "").toLowerCase();
+        var nameL = String(appName || "").toLowerCase();
+        var keys = [dockRoot.browserMatch, "dolphin", "konsole", dockRoot.musicMatch, "systemsettings"];
+        for (var i = 0; i < keys.length; i++) {
+            var k = keys[i].toLowerCase();
+            if (k.length > 0 && (idL.indexOf(k) !== -1 || nameL.indexOf(k) !== -1)) {
                 return true;
             }
         }
         return false;
     }
 
-    function activateOrLaunch(keyword, cmd) {
+    function findTaskIndex(keyword) {
         var k = keyword.toLowerCase();
         for (var i = 0; i < tasksModel.count; i++) {
             var idx = tasksModel.index(i, 0);
             var appId = String(tasksModel.data(idx, TaskManager.AbstractTasksModel.AppId) || "").toLowerCase();
             var appName = String(tasksModel.data(idx, TaskManager.AbstractTasksModel.AppName) || "").toLowerCase();
             if (appId.indexOf(k) !== -1 || appName.indexOf(k) !== -1) {
-                tasksModel.requestActivate(idx);
-                return;
+                return i;
             }
+        }
+        return -1;
+    }
+
+    function activateOrLaunch(keyword, cmd) {
+        var row = findTaskIndex(keyword);
+        if (row >= 0) {
+            var idx = tasksModel.index(row, 0);
+            var isActive = Boolean(tasksModel.data(idx, TaskManager.AbstractTasksModel.IsActive));
+            if (isActive) {
+                tasksModel.requestToggleMinimized(idx);
+            } else {
+                tasksModel.requestActivate(idx);
+            }
+            return;
         }
         runDetached(cmd);
     }
@@ -159,13 +157,13 @@ PlasmoidItem {
         anchors.fill: parent
 
         // =====================================================================
-        // GAUCHE : Séparateur fin + 5 Applications essentielles + Fenêtres actives
+        // GAUCHE : 5 Applications essentielles + TOUTES les applications actives ouvertes
         // =====================================================================
         RowLayout {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             anchors.leftMargin: 6
-            spacing: 6
+            spacing: 5
 
             Rectangle {
                 width: 1
@@ -175,6 +173,7 @@ PlasmoidItem {
 
             Item { width: 2; height: 1 }
 
+            // 5 Applications essentielles épinglées (style vectoriel Maquettes 02 & 03)
             Repeater {
                 model: dockRoot.dockEssentialApps()
 
@@ -183,9 +182,8 @@ PlasmoidItem {
                     height: 36
 
                     readonly property bool runningNow: {
-                        // Force réévaluation quand tasksModel.count change
                         var _c = tasksModel.count;
-                        return dockRoot.isAppOpen(modelData.match);
+                        return dockRoot.findTaskIndex(modelData.match) >= 0;
                     }
 
                     Rectangle {
@@ -206,7 +204,6 @@ PlasmoidItem {
                             strokeWidth: 1.75
                         }
 
-                        // Trait rose actif sous l'application ouverte (exactement comme Dolphin sur Maquettes 02 & 03)
                         Rectangle {
                             visible: parent.parent.runningNow
                             width: 10
@@ -226,266 +223,216 @@ PlasmoidItem {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: dockRoot.activateOrLaunch(modelData.match, modelData.cmd)
                     }
+
+                    QQC2.ToolTip.visible: appBtnArea.containsMouse
+                    QQC2.ToolTip.text: modelData.title
+                    QQC2.ToolTip.delay: 400
                 }
             }
-        }
 
-        // =====================================================================
-        // CENTRE EXACT : Pilule des bureaux virtuels [ 01  Notre espace ]  02
-        // =====================================================================
-        RowLayout {
-            anchors.centerIn: parent
-            spacing: 6
-
-            // Bureau 01 : "01  Notre espace"
+            // Séparateur discret affiché uniquement quand d'autres fenêtres sont ouvertes
             Rectangle {
-                height: 34
-                width: d1Row.implicitWidth + 28
-                radius: 10
-                color: dockRoot.currentDesktopNumber === 1 ? "#362939" : (d1Hover.containsMouse ? "#261F29" : "transparent")
-                border.color: dockRoot.currentDesktopNumber === 1 ? "#4F3D52" : "transparent"
-                border.width: 1
-
-                Behavior on color { ColorAnimation { duration: 130 } }
-
-                RowLayout {
-                    id: d1Row
-                    anchors.centerIn: parent
-                    spacing: 10
-
-                    Text {
-                        text: "01"
-                        font.family: "Inter"
-                        font.pixelSize: 11
-                        color: dockRoot.currentDesktopNumber === 1 ? "#C4B2BD" : "#8E7F88"
-                    }
-
-                    Text {
-                        text: Plasmoid.configuration.primaryDesktopLabel || "Notre espace"
-                        font.family: "Inter"
-                        font.pixelSize: 12
-                        font.weight: dockRoot.currentDesktopNumber === 1 ? Font.Medium : Font.Normal
-                        color: dockRoot.currentDesktopNumber === 1 ? "#FAF5F7" : "#A898A1"
-                    }
-                }
-
-                MouseArea {
-                    id: d1Hover
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: dockRoot.switchDesktop(1)
-                    onWheel: function(wheel) {
-                        dockRoot.switchDesktop(wheel.angleDelta.y < 0 ? 2 : 1);
-                    }
-                }
-            }
-
-            // Bureau 02 : "02" (espace libre pour les fenêtres et fichiers)
-            Rectangle {
-                height: 34
-                width: 38
-                radius: 10
-                color: dockRoot.currentDesktopNumber >= 2 ? "#362939" : (d2Hover.containsMouse ? "#261F29" : "transparent")
-                border.color: dockRoot.currentDesktopNumber >= 2 ? "#4F3D52" : "transparent"
-                border.width: 1
-
-                Behavior on color { ColorAnimation { duration: 130 } }
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "02"
-                    font.family: "Inter"
-                    font.pixelSize: 12
-                    font.weight: dockRoot.currentDesktopNumber >= 2 ? Font.Medium : Font.Normal
-                    color: dockRoot.currentDesktopNumber >= 2 ? "#FAF5F7" : "#A898A1"
-                }
-
-                MouseArea {
-                    id: d2Hover
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: dockRoot.switchDesktop(2)
-                    onWheel: function(wheel) {
-                        dockRoot.switchDesktop(wheel.angleDelta.y < 0 ? 2 : 1);
-                    }
-                }
-            }
-        }
-
-        // =====================================================================
-        // DROITE : Cloche, Chevron, Réseau, Volume, Batterie, Horloge 24h, Bureau
-        // =====================================================================
-        RowLayout {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.rightMargin: 8
-            spacing: 12
-
-            // Notifications
-            Item {
-                width: 24; height: 24
-                VectorIcon {
-                    anchors.centerIn: parent
-                    width: 16; height: 16
-                    name: "bell"
-                    color: bellHover.containsMouse ? "#F2B8CC" : "#E6DCE1"
-                }
-                MouseArea {
-                    id: bellHover
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: dockRoot.runDetached("kcmshell6 kcm_notifications || systemsettings")
-                }
-            }
-
-            // Chevron système
-            Item {
-                width: 20; height: 24
-                VectorIcon {
-                    anchors.centerIn: parent
-                    width: 13; height: 13
-                    name: "chevron-up"
-                    color: trayHover.containsMouse ? "#FAF5F7" : "#B5A4AE"
-                }
-                MouseArea {
-                    id: trayHover
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: dockRoot.runDetached("systemsettings")
-                }
-            }
-
-            Rectangle {
+                visible: activeAppsRepeater.count > 0
                 width: 1
                 height: 18
                 color: "#362C38"
+                Layout.leftMargin: 4
+                Layout.rightMargin: 4
             }
 
-            // Réseau / Wi-Fi
-            Item {
-                width: 24; height: 24
-                VectorIcon {
-                    anchors.centerIn: parent
-                    width: 16; height: 16
-                    name: "wifi"
-                    color: netHover.containsMouse ? "#F2B8CC" : "#E6DCE1"
-                }
-                MouseArea {
-                    id: netHover
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: dockRoot.runDetached("kcmshell6 kcm_networkmanagement || nm-connection-editor")
-                }
-            }
+            // Toutes les fenêtres actives / ouvertes sur ce bureau (gestion fenêtre par fenêtre)
+            Repeater {
+                id: activeAppsRepeater
+                model: tasksModel
 
-            // Volume PipeWire (clic = muet, molette = +/- 5%, clic droit = mixeur)
-            Item {
-                width: 24; height: 24
-                VectorIcon {
-                    anchors.centerIn: parent
-                    width: 16; height: 16
-                    name: dockRoot.audioMuted ? "volume-muted" : "volume"
-                    color: dockRoot.audioMuted ? "#F2B8CC" : (volHover.containsMouse ? "#F2B8CC" : "#E6DCE1")
-                }
-                MouseArea {
-                    id: volHover
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: function(mouse) {
-                        if (mouse.button === Qt.RightButton) {
-                            dockRoot.runDetached("pavucontrol-qt || kcmshell6 kcm_pulseaudio");
-                        } else {
-                            executable.exec("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle");
-                            dockRoot.audioMuted = !dockRoot.audioMuted;
+                Item {
+                    visible: Boolean(model.IsWindow)
+                    Layout.preferredWidth: visible ? 36 : 0
+                    Layout.preferredHeight: 36
+                    width: visible ? 36 : 0
+                    height: 36
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 10
+                        color: model.IsActive ? "#3B2D40" : (taskHover.containsMouse ? "#2B222F" : "#221B26")
+                        border.color: model.IsActive ? "#F2B8CC" : "#342938"
+                        border.width: 1
+                        opacity: model.IsMinimized ? 0.52 : 1.0
+
+                        Behavior on color { ColorAnimation { duration: 120 } }
+
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            width: 19
+                            height: 19
+                            source: model.decoration
+                        }
+
+                        Rectangle {
+                            width: model.IsActive ? 14 : 6
+                            height: 2
+                            radius: 1
+                            color: model.IsActive ? "#F2B8CC" : "#A898A1"
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 3
+                            anchors.horizontalCenter: parent.horizontalCenter
+
+                            Behavior on width { NumberAnimation { duration: 120 } }
                         }
                     }
-                    onWheel: function(wheel) {
-                        if (wheel.angleDelta.y > 0) {
-                            executable.exec("wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+");
-                        } else if (wheel.angleDelta.y < 0) {
-                            executable.exec("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-");
+
+                    MouseArea {
+                        id: taskHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: function(mouse) {
+                            var idx = tasksModel.index(index, 0);
+                            if (mouse.button === Qt.MiddleButton) {
+                                tasksModel.requestClose(idx);
+                            } else if (model.IsActive) {
+                                tasksModel.requestToggleMinimized(idx);
+                            } else {
+                                tasksModel.requestActivate(idx);
+                            }
+                        }
+                    }
+
+                    QQC2.ToolTip.visible: taskHover.containsMouse
+                    QQC2.ToolTip.text: model.display || model.AppName || ""
+                    QQC2.ToolTip.delay: 350
+                }
+            }
+        }
+
+        // =====================================================================
+        // CENTRE : Bureaux virtuels façon onglets (dynamiques + bouton × fermer + bouton +)
+        // =====================================================================
+        Row {
+            anchors.centerIn: parent
+            spacing: 6
+
+            Repeater {
+                model: Math.max(1, vdi.numberOfDesktops)
+
+                Rectangle {
+                    id: deskPill
+                    readonly property int desktopNum: index + 1
+                    readonly property bool isActive: dockRoot.currentDesktopNumber === desktopNum
+                    readonly property string desktopNumStr: desktopNum < 10 ? ("0" + desktopNum) : String(desktopNum)
+                    readonly property string customName: (vdi.desktopNames && index < vdi.desktopNames.length) ? String(vdi.desktopNames[index] || "") : ""
+                    readonly property bool showLabel: isActive && (desktopNum === 1 || (customName.length > 0 && customName !== desktopNumStr && customName !== String(desktopNum)))
+                    readonly property bool canClose: vdi.numberOfDesktops > 1 && (deskHover.hovered || closeBtnArea.containsMouse)
+
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 34
+                    width: pillContent.implicitWidth + 24
+                    radius: 10
+                    color: isActive ? "#362939" : (deskHover.hovered ? "#261F29" : "transparent")
+                    border.color: isActive ? "#4F3D52" : (deskHover.hovered ? "#382C3C" : "transparent")
+                    border.width: 1
+
+                    Behavior on color { ColorAnimation { duration: 130 } }
+
+                    HoverHandler {
+                        id: deskHover
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: dockRoot.switchDesktop(deskPill.desktopNum)
+                        onWheel: function(wheel) {
+                            dockRoot.switchDesktop(wheel.angleDelta.y < 0 ? dockRoot.currentDesktopNumber + 1 : dockRoot.currentDesktopNumber - 1);
+                        }
+                    }
+
+                    Row {
+                        id: pillContent
+                        anchors.centerIn: parent
+                        spacing: 8
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: deskPill.desktopNumStr
+                            font.family: "Inter"
+                            font.pixelSize: 11
+                            font.weight: deskPill.isActive ? Font.Medium : Font.Normal
+                            color: deskPill.isActive ? (deskPill.showLabel ? "#C4B2BD" : "#FAF5F7") : "#A898A1"
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: deskPill.showLabel
+                            text: deskPill.desktopNum === 1
+                                ? (Plasmoid.configuration.primaryDesktopLabel || "Notre espace")
+                                : deskPill.customName
+                            font.family: "Inter"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            color: "#FAF5F7"
+                        }
+
+                        // Bouton × façon onglet pour fermer directement ce bureau virtuel
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: deskPill.canClose
+                            width: 16
+                            height: 16
+                            radius: 8
+                            color: closeBtnArea.containsMouse ? "#5A3D4D" : "#2A202D"
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "×"
+                                font.family: "Inter"
+                                font.pixelSize: 12
+                                color: closeBtnArea.containsMouse ? "#F2B8CC" : "#C9B6C1"
+                            }
+
+                            MouseArea {
+                                id: closeBtnArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: dockRoot.closeDesktopByIndex(index)
+                            }
                         }
                     }
                 }
             }
 
-            // Batterie réelle (affichée automatiquement sur PC portable)
-            RowLayout {
-                visible: dockRoot.batteryPercent >= 0
-                spacing: 5
-
-                VectorIcon {
-                    width: 18; height: 18
-                    name: "battery"
-                    color: "#E6DCE1"
-                }
+            // Bouton discret "+" pour ajouter un nouveau bureau façon onglet
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 28
+                height: 28
+                radius: 9
+                color: addDeskArea.containsMouse ? "#2F2534" : "transparent"
+                border.color: addDeskArea.containsMouse ? "#4A3A4F" : "transparent"
+                border.width: 1
 
                 Text {
-                    text: dockRoot.batteryPercent + " %"
+                    anchors.centerIn: parent
+                    text: "+"
                     font.family: "Inter"
-                    font.pixelSize: 12
-                    color: "#E6DCE1"
-                }
-            }
-
-            // Horloge 24h & Date française JJ/MM/AAAA
-            Item {
-                width: clockCol.implicitWidth
-                height: 34
-
-                ColumnLayout {
-                    id: clockCol
-                    anchors.centerIn: parent
-                    spacing: 1
-
-                    Text {
-                        Layout.alignment: Qt.AlignRight
-                        text: dockRoot.time24Text
-                        font.family: "Inter"
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
-                        color: "#FAF5F7"
-                    }
-
-                    Text {
-                        Layout.alignment: Qt.AlignRight
-                        text: dockRoot.shortDateText
-                        font.family: "Inter"
-                        font.pixelSize: 10
-                        color: "#A898A1"
-                    }
+                    font.pixelSize: 15
+                    color: addDeskArea.containsMouse ? "#F2B8CC" : "#8E7F88"
                 }
 
                 MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: dockRoot.runDetached("kcmshell6 kcm_clock")
-                }
-            }
-
-            // Bouton Afficher le bureau (icône moniteur fine à droite, Maquettes 02 & 03)
-            Item {
-                width: 26; height: 26
-                VectorIcon {
-                    anchors.centerIn: parent
-                    width: 16; height: 16
-                    name: "monitor"
-                    color: deskHover.containsMouse ? "#F2B8CC" : "#C9B8C2"
-                }
-                MouseArea {
-                    id: deskHover
+                    id: addDeskArea
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: executable.exec("qdbus-qt6 org.kde.kglobalaccel /component/kwin invokeShortcut 'Show Desktop' || qdbus org.kde.kglobalaccel /component/kwin invokeShortcut 'Show Desktop'")
+                    onClicked: dockRoot.addDesktop()
                 }
+
+                QQC2.ToolTip.visible: addDeskArea.containsMouse
+                QQC2.ToolTip.text: "Nouveau bureau"
+                QQC2.ToolTip.delay: 400
             }
         }
     }

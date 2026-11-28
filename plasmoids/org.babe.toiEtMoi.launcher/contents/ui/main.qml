@@ -9,14 +9,10 @@ PlasmoidItem {
     id: root
 
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
+    activationTogglesExpanded: true
 
     switchWidth: Kirigami.Units.gridUnit * 32
     switchHeight: Kirigami.Units.gridUnit * 24
-
-    // Activation directe via la touche Windows / Super / Meta (signal Plasma launchermenu)
-    Plasmoid.onActivated: {
-        root.expanded = !root.expanded;
-    }
 
     property string favoritePhotoUrl: Plasmoid.configuration.favoritePhotoPath || ""
     property string lastSyncedFavId: ""

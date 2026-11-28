@@ -54,8 +54,8 @@ for (var i = 0; i < allDesktops.length; i++) {
         var headerH = snap16(H * 0.192);
         var headerW = snap16(rightEdge - leftX);
 
-        var cardsTopY = Math.max(headerY + headerH + 16, snap16(H * 0.268));
-        var cardsBottomY = snap16(H - 88);
+        var cardsTopY = Math.max(headerY + headerH + 16, snap16(H * 0.256));
+        var cardsBottomY = snap16(H - 104);
         var cardsTotalH = Math.max(320, cardsBottomY - cardsTopY);
 
         var leftW = snap16(W * 0.542);
@@ -99,15 +99,15 @@ for (var i = 0; i < allDesktops.length; i++) {
             "Applet-" + morningWidget.id + ":" + leftX + "," + cardsTopY + "," + leftW + "," + cardsTotalH + ",0",
             "Applet-" + photoWidget.id + ":" + rightX + "," + cardsTopY + "," + rightW + "," + photoH + ",0",
             "Applet-" + musicWidget.id + ":" + rightX + "," + musicY + "," + rightW + "," + musicH + ",0"
-        ].join(" ");
+        ].join(";") + ";";
 
-        d.currentConfigGroup = ["General"];
+        d.currentConfigGroup = [];
         d.writeConfig("ItemGeometries-" + Math.round(W) + "x" + Math.round(H), geomSpec);
         d.writeConfig("ItemGeometriesHorizontal", geomSpec);
     }
 }
 
-// 3. Dock flottant inférieur fidèle au pixel près aux Maquettes 02 & 03
+// 3. Dock flottant inférieur fidèle aux Maquettes 02 & 03 avec VRAIE zone système interactive KDE
 var panel = new Panel();
 panel.location = "bottom";
 panel.height = 50;
@@ -125,5 +125,43 @@ if (pGeo.width > 0) {
 var launcher = panel.addWidget("org.babe.toiEtMoi.launcher");
 launcher.globalShortcut = "Alt+F1";
 
-// Barre Dock sur mesure (Applications vectorielles, pilule "01 Notre espace | 02", statut & horloge 24h)
+// Barre Dock sur mesure (Raccourcis vectoriels + Sélecteur dynamique des bureaux KWin 01/02/03...)
 panel.addWidget("org.babe.toiEtMoi.dock");
+
+// VRAIE zone de notification KDE Plasma 6 avec icônes vectorielles ToiEtMoi (Wi-Fi, Volume, Notifications, Batterie)
+var systray = panel.addWidget("org.kde.plasma.systemtray");
+systray.currentConfigGroup = ["General"];
+systray.writeConfig("iconSpacing", 2);
+systray.writeConfig("hiddenItems", [
+    "org.kde.plasma.clipboard",
+    "org.kde.plasma.devicenotifier",
+    "org.kde.plasma.weather",
+    "org.kde.plasma.keyboardindicator",
+    "org.kde.plasma.keyboardlayout",
+    "org.kde.plasma.brightness",
+    "org.kde.plasma.manage-inputmethod",
+    "org.kde.plasma.mediacontroller",
+    "org.kde.plasma.cameraindicator",
+    "org.kde.plasma.printmanager",
+    "org.kde.kdeconnect",
+    "org.kde.kscreen",
+    "steam",
+    "nobara-sync"
+]);
+systray.writeConfig("shownItems", [
+    "org.kde.plasma.notifications",
+    "org.kde.plasma.networkmanagement",
+    "org.kde.plasma.volume",
+    "org.kde.plasma.battery"
+]);
+
+// VRAIE horloge KDE Plasma 6 en format 24h français + Calendrier interactif au clic
+var clock = panel.addWidget("org.kde.plasma.digitalclock");
+clock.currentConfigGroup = ["Appearance"];
+clock.writeConfig("use24hFormat", 2);
+clock.writeConfig("showDate", true);
+clock.writeConfig("dateFormat", "custom");
+clock.writeConfig("customDateFormat", "dd/MM/yyyy");
+
+// VRAI bouton Afficher le bureau
+panel.addWidget("org.kde.plasma.showdesktop");

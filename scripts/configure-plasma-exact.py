@@ -54,8 +54,8 @@ def compute_maquette_geometries(W: int, H: int) -> Dict[str, Tuple[int, int, int
     header_h = snap16(H * 0.192)
     header_w = snap16(right_edge - left_x)
 
-    cards_top_y = max(header_y + header_h + 16, snap16(H * 0.268))
-    cards_bottom_y = snap16(H - 88)
+    cards_top_y = max(header_y + header_h + 16, snap16(H * 0.256))
+    cards_bottom_y = snap16(H - 104)
     cards_total_h = max(320, cards_bottom_y - cards_top_y)
 
     left_w = snap16(W * 0.542)
@@ -83,12 +83,10 @@ def patch_appletsrc(config_home: Path, W: int, H: int) -> str:
     raw = appletsrc.read_text(encoding="utf-8", errors="ignore")
     lines = raw.splitlines()
 
-    # Repère les IDs de conteneur et d'applets Toi & moi
     applet_Header = re.compile(r"^\[Containments\]\[(\d+)\]\[Applets\]\[(\d+)\]$")
     containment_Header = re.compile(r"^\[Containments\]\[(\d+)\]$")
 
     current_section = ""
-    containment_plugins: Dict[str, str] = {}
     applet_plugins: Dict[Tuple[str, str], str] = {}
     launcher_applet_id = ""
 
@@ -99,9 +97,6 @@ def patch_appletsrc(config_home: Path, W: int, H: int) -> str:
             continue
         if s.startswith("plugin="):
             plugin_val = s.split("=", 1)[1].strip()
-            mc = containment_Header.match(current_section)
-            if mc:
-                containment_plugins[mc.group(1)] = plugin_val
             ma = applet_Header.match(current_section)
             if ma:
                 containment_id, applet_id = ma.group(1), ma.group(2)
@@ -111,50 +106,44 @@ def patch_appletsrc(config_home: Path, W: int, H: int) -> str:
 
     geoms = compute_maquette_geometries(W, H)
 
-    # Trouve les conteneurs bureau contenant nos widgets
-    desktop_geom_strings: Dict[str, str] = {}
+    # Plasma 6 AppletsLayout stocke ItemGeometries directement sous [Containments][<cid>] avec séparateur ';' !
+    desktop_geom_parts: Dict[str, list] = {}
     for (cid, aid), plug in applet_plugins.items():
         if plug in geoms:
             x, y, w, h = geoms[plug]
-            spec = f"Applet-{aid}:{x},{y},{w},{h},0"
-            desktop_geom_strings.setdefault(cid, "")
-            desktop_geom_strings[cid] = (desktop_geom_strings[cid] + " " + spec).strip()
+            desktop_geom_parts.setdefault(cid, []).append(f"Applet-{aid}:{x},{y},{w},{h},0")
 
-    # Passe org.kde.plasma.folder -> org.kde.desktopcontainment sur les bureaux Toi & moi
+    desktop_geom_strings = {cid: ";".join(parts) + ";" for cid, parts in desktop_geom_parts.items()}
+
     new_lines = []
     current_section = ""
-    injected_general_for: set[str] = set()
 
     for line in lines:
         s = line.strip()
         if s.startswith("[") and s.endswith("]"):
             current_section = s
             new_lines.append(line)
-            for cid, gstr in desktop_geom_strings.items():
-                if current_section == f"[Containments][{cid}][General]":
-                    injected_general_for.add(cid)
-                    new_lines.append(f"ItemGeometries-{W}x{H}={gstr}")
-                    new_lines.append(f"ItemGeometriesHorizontal={gstr}")
+            mc = containment_Header.match(current_section)
+            if mc and mc.group(1) in desktop_geom_strings:
+                gstr = desktop_geom_strings[mc.group(1)]
+                new_lines.append(f"ItemGeometries-{W}x{H}={gstr}")
+                new_lines.append(f"ItemGeometriesHorizontal={gstr}")
             continue
 
         mc = containment_Header.match(current_section)
-        if mc and mc.group(1) in desktop_geom_strings and s.startswith("plugin=org.kde.plasma.folder"):
-            new_lines.append("plugin=org.kde.desktopcontainment")
-            continue
+        if mc and mc.group(1) in desktop_geom_strings:
+            if s.startswith("plugin=org.kde.plasma.folder"):
+                new_lines.append("plugin=org.kde.desktopcontainment")
+                continue
+            if s.startswith("ItemGeometries"):
+                continue
 
-        # Évite les doublons d'ItemGeometries sur nos bureaux
-        is_target_general = any(current_section == f"[Containments][{cid}][General]" for cid in desktop_geom_strings)
-        if is_target_general and s.startswith("ItemGeometries"):
-            continue
+        # Nettoie aussi les anciennes clés ItemGeometries erronées dans [General]
+        if any(current_section == f"[Containments][{cid}][General]" for cid in desktop_geom_strings):
+            if s.startswith("ItemGeometries"):
+                continue
 
         new_lines.append(line)
-
-    for cid, gstr in desktop_geom_strings.items():
-        if cid not in injected_general_for:
-            new_lines.append("")
-            new_lines.append(f"[Containments][{cid}][General]")
-            new_lines.append(f"ItemGeometries-{W}x{H}={gstr}")
-            new_lines.append(f"ItemGeometriesHorizontal={gstr}")
 
     appletsrc.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
     return launcher_applet_id
@@ -187,13 +176,11 @@ def patch_shortcuts_for_meta_key(config_home: Path, launcher_applet_id: str) -> 
         if in_plasmashell and s.startswith("activate widget "):
             k = s.split("=", 1)[0].strip()
             if k == target_key:
-                out_lines.append(f"{target_key}=Alt+F1,Alt+F1,Activer le composant graphique Menu KDE · Toi & moi")
+                out_lines.append(f"{target_key}=Alt+F1,none,Activer le composant graphique Menu KDE · Toi & moi")
                 wrote_target = True
             else:
-                # Libère Alt+F1 des anciens widgets Kickoff supprimés
-                rhs = s.split("=", 1)[1]
-                cleaned = re.sub(r"\bAlt\+F1\b", "none", rhs)
-                out_lines.append(f"{k}={cleaned}")
+                # Supprime les anciens raccourcis orphelins de widgets supprimés
+                continue
             continue
 
         out_lines.append(line)

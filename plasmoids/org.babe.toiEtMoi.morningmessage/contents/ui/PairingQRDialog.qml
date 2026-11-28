@@ -8,10 +8,11 @@ QQC2.Popup {
     id: qrPopup
     modal: true
     focus: true
-    width: 560
-    height: 600
+    width: 720
+    height: 640
     anchors.centerIn: QQC2.Overlay.overlay
     padding: 0
+    clip: true
 
     property string pairingCode: "TOI-MOI-2711"
     property string companionUrl: "http://localhost:8765/?pair=TOI-MOI-2711"
@@ -23,6 +24,7 @@ QQC2.Popup {
     property string supabaseUrl: ""
     property string statusBanner: ""
     property bool isBusy: false
+    property bool showHelp: false
 
     signal configUpdated()
 
@@ -84,15 +86,21 @@ QQC2.Popup {
         // En-tête
         RowLayout {
             Layout.fillWidth: true
+            spacing: 12
             ColumnLayout {
+                Layout.fillWidth: true
                 spacing: 2
                 Text {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
                     text: "Relier nos appareils (Local & À distance)"
                     font.family: qrPopup.serifFont
                     font.pixelSize: 23
                     color: "#FAF5F7"
                 }
                 Text {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
                     text: "Choisis ton moyen de connexion personnel : le QR code est généré automatiquement."
                     font.family: "Inter"
                     font.pixelSize: 12
@@ -100,6 +108,29 @@ QQC2.Popup {
                 }
             }
             Item { Layout.fillWidth: true }
+            // Bouton Aide (Guide de configuration)
+            Rectangle {
+                height: 34
+                width: helpBtnLabel.implicitWidth + 20
+                radius: 10
+                color: qrPopup.showHelp ? "#F2B8CC" : "#2B232E"
+                border.color: qrPopup.showHelp ? "#F2B8CC" : "#443647"
+                border.width: 1
+                Text {
+                    id: helpBtnLabel
+                    anchors.centerIn: parent
+                    text: qrPopup.showHelp ? "← Retour" : "? Aide"
+                    font.family: "Inter"
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    color: qrPopup.showHelp ? "#231A22" : "#E6D8E0"
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: qrPopup.showHelp = !qrPopup.showHelp
+                }
+            }
             Rectangle {
                 width: 34
                 height: 34
@@ -120,16 +151,91 @@ QQC2.Popup {
             }
         }
 
+        // =====================================================================
+        // SECTION AIDE : Guide pas-à-pas pour configurer chaque mode
+        // =====================================================================
+        Rectangle {
+            visible: qrPopup.showHelp
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            radius: 16
+            color: "#231D28"
+            border.color: "#3C3042"
+            border.width: 1
+
+            QQC2.ScrollView {
+                anchors.fill: parent
+                anchors.margins: 18
+                clip: true
+
+                ColumnLayout {
+                    width: parent.width - 12
+                    spacing: 14
+
+                    Text {
+                        text: "Guide rapide : comment relier vos appareils ?"
+                        font.family: qrPopup.serifFont
+                        font.pixelSize: 20
+                        color: "#FAF5F7"
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.family: "Inter"
+                        font.pixelSize: 12
+                        lineHeight: 1.45
+                        color: "#D9C8D1"
+                        text: "1. Wi-Fi Local (le plus simple, 0 config)\n"
+                            + "• Connecte ton PC et son téléphone sur la même box Wi-Fi.\n"
+                            + "• Clique sur « Wi-Fi Local », puis scanne directement le QR code avec l'appareil photo du téléphone.\n\n"
+                            + "2. Tunnel HTTPS (à distance en 4G/5G, en 1 clic)\n"
+                            + "• Pour recevoir ses mots depuis une autre ville quand ton PC est allumé.\n"
+                            + "• Si besoin, installe cloudflared (sudo dnf install cloudflared) ou laisse le bouton le lancer automatiquement.\n"
+                            + "• Clique sur « Activer le Tunnel & Générer QR » puis envoie-lui le lien copié.\n\n"
+                            + "3. Cloud Supabase (24h/24, même PC éteint)\n"
+                            + "• Crée un projet gratuit sur supabase.com et exécute le fichier supabase/schema.sql dans SQL Editor.\n"
+                            + "• Colle l'URL du projet (https://xxx.supabase.co) et la clé publique anon dans l'onglet « Cloud Supabase ».\n"
+                            + "• Ses messages arriveront automatiquement dès que tu allumes ton PC.\n\n"
+                            + "4. URL / Tailscale (réseau privé VPN)\n"
+                            + "• Si vous utilisez Tailscale, entre simplement http://<IP-Tailscale-PC>:8765.\n\n"
+                            + "Sécurité : le Code secret couple est exigé pour lire ou envoyer des messages et photos. Tu peux le régénérer à tout moment via « Nouveau code »."
+                    }
+
+                    Rectangle {
+                        Layout.preferredWidth: 200
+                        Layout.preferredHeight: 36
+                        radius: 10
+                        color: "#F2B8CC"
+                        Text {
+                            anchors.centerIn: parent
+                            text: "J'ai compris, configurer"
+                            font.family: "Inter"
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            color: "#231A22"
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: qrPopup.showHelp = false
+                        }
+                    }
+                }
+            }
+        }
+
         // Sélecteur des 4 moyens de connexion configurables par l'utilisateur (Zéro frais partagés)
         RowLayout {
+            visible: !qrPopup.showHelp
             Layout.fillWidth: true
             spacing: 8
 
             Repeater {
                 model: [
                     { key: "lan", label: "Wi-Fi Local" },
-                    { key: "tunnel", label: "Tunnel HTTPS (Distance)" },
-                    { key: "supabase", label: "Cloud 24h/24 (Supabase)" },
+                    { key: "tunnel", label: "Tunnel HTTPS" },
+                    { key: "supabase", label: "Cloud Supabase" },
                     { key: "custom", label: "URL / Tailscale" }
                 ]
 
@@ -166,6 +272,7 @@ QQC2.Popup {
 
         // Zone de configuration spécifique au mode choisi
         Rectangle {
+            visible: !qrPopup.showHelp
             Layout.fillWidth: true
             Layout.preferredHeight: 138
             radius: 16
@@ -470,6 +577,7 @@ QQC2.Popup {
 
         // Vrai QR Code natif KDE Prison mis à jour dynamiquement avec l'URL du mode choisi
         RowLayout {
+            visible: !qrPopup.showHelp
             Layout.fillWidth: true
             spacing: 18
 

@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.plasma5support as P5Support
 import org.kde.taskmanager as TaskManager
 
 PlasmoidItem {
@@ -10,10 +12,10 @@ PlasmoidItem {
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
     preferredRepresentation: fullRepresentation
 
-    Layout.minimumWidth: 420
-    Layout.minimumHeight: 90
-    Layout.preferredWidth: 1280
-    Layout.preferredHeight: 175
+    Layout.minimumWidth: 520
+    Layout.minimumHeight: 110
+    Layout.preferredWidth: 1340
+    Layout.preferredHeight: 185
 
     TaskManager.VirtualDesktopInfo {
         id: virtualDesktopInfo
@@ -24,7 +26,7 @@ PlasmoidItem {
         || virtualDesktopInfo.desktopIds.length <= 1
         || virtualDesktopInfo.currentDesktop === virtualDesktopInfo.desktopIds[0]
 
-    readonly property real uiScale: Math.max(0.62, Math.min(1.25, Math.min(width / 1200.0, height / 165.0)))
+    readonly property real uiScale: Math.max(0.62, Math.min(1.22, Math.min(width / 1320.0, height / 172.0)))
     readonly property string serifFont: Qt.fontFamilies().indexOf("Playfair Display") !== -1
         ? "Playfair Display"
         : (Qt.fontFamilies().indexOf("C059") !== -1 ? "C059" : "Noto Serif")
@@ -32,6 +34,62 @@ PlasmoidItem {
     property string currentTimeText: "21:08"
     property string currentDateText: "Vendredi 27 novembre"
     property string timeOfDayNote: "Une soirée dans notre petit univers."
+    property string activeWallpaperMode: Plasmoid.configuration.wallpaperMode || "illustration"
+    property string pendingWallpaperMode: "duo"
+    property string decorHint: "Vos deux photos en fondu, ou plusieurs souvenirs réunis."
+
+    FileDialog {
+        id: wallpaperPhotoPicker
+        title: headerRoot.pendingWallpaperMode === "duo"
+            ? "Choisis 2 photos pour ton fond Duo"
+            : "Choisis les photos pour ton fond Mosaïque"
+        fileMode: FileDialog.OpenFiles
+        nameFilters: ["Images (*.png *.jpg *.jpeg *.webp)"]
+        onAccepted: {
+            var scriptPath = Qt.resolvedUrl("../scripts/wallpaper_modes.py").toString().replace("file://", "");
+            var args = [];
+            for (var i = 0; i < selectedFiles.length; i++) {
+                args.push("'" + selectedFiles[i].toString().replace(/'/g, "'\\''") + "'");
+            }
+            if (args.length > 0) {
+                headerRoot.activeWallpaperMode = headerRoot.pendingWallpaperMode;
+                Plasmoid.configuration.wallpaperMode = headerRoot.pendingWallpaperMode;
+                wpRunner.exec("python3 \"" + scriptPath + "\" " + headerRoot.pendingWallpaperMode + " " + args.join(" "));
+            }
+        }
+    }
+
+    P5Support.DataSource {
+        id: wpRunner
+        engine: "executable"
+        connectedSources: []
+        onNewData: function(source, data) {
+            var res = (data["stdout"] || "").trim();
+            if (res === "no_photos") {
+                headerRoot.activeWallpaperMode = "illustration";
+                Plasmoid.configuration.wallpaperMode = "illustration";
+                headerRoot.decorHint = "Choisis des photos pour générer ce fond d'écran.";
+            } else if (res === "duo" || res === "mosaic" || res === "illustration") {
+                headerRoot.decorHint = "Vos deux photos en fondu, ou plusieurs souvenirs réunis.";
+            }
+            disconnectSource(source);
+        }
+        function exec(cmd) {
+            connectSource(cmd);
+        }
+    }
+
+    function applyDecorMode(mode) {
+        if (mode === "duo" || mode === "mosaic") {
+            headerRoot.pendingWallpaperMode = mode;
+            wallpaperPhotoPicker.open();
+            return;
+        }
+        headerRoot.activeWallpaperMode = mode;
+        Plasmoid.configuration.wallpaperMode = mode;
+        var scriptPath = Qt.resolvedUrl("../scripts/wallpaper_modes.py").toString().replace("file://", "");
+        wpRunner.exec("python3 \"" + scriptPath + "\" " + mode);
+    }
 
     function updateClock() {
         var now = new Date();
@@ -74,9 +132,10 @@ PlasmoidItem {
             anchors.fill: parent
             spacing: Math.round(24 * headerRoot.uiScale)
 
-            // Colonne Gauche : "TOI & MOI / NOTRE ESPACE" + "Un peu de nous, partout."
+            // 1. COLONNE GAUCHE : "TOI & MOI / NOTRE ESPACE" + "Un peu de nous, partout."
             ColumnLayout {
                 Layout.alignment: Qt.AlignTop
+                Layout.preferredWidth: Math.round(headerRoot.width * 0.28)
                 spacing: Math.round(10 * headerRoot.uiScale)
 
                 Text {
@@ -91,15 +150,101 @@ PlasmoidItem {
                 Text {
                     text: Plasmoid.configuration.leftTitle || "Un peu de nous,\npartout."
                     font.family: headerRoot.serifFont
-                    font.pixelSize: Math.max(24, Math.round(46 * headerRoot.uiScale))
+                    font.pixelSize: Math.max(24, Math.round(44 * headerRoot.uiScale))
                     lineHeight: 1.10
                     color: "#FAF5F7"
                 }
             }
 
+            // 2. CARTE CENTRALE FIGMA : "VOTRE DÉCOR, À CHACUN SA FAÇON — Un fond qui parle de vous."
+            Rectangle {
+                Layout.alignment: Qt.AlignTop
+                Layout.fillWidth: true
+                Layout.maximumWidth: Math.round(headerRoot.width * 0.43)
+                Layout.preferredHeight: Math.max(122, Math.round(152 * headerRoot.uiScale))
+                radius: Math.round(18 * headerRoot.uiScale)
+                color: "#E82D2333"
+                border.color: "#99725366"
+                border.width: 1
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: Math.round(19 * headerRoot.uiScale)
+                    anchors.rightMargin: Math.round(19 * headerRoot.uiScale)
+                    anchors.topMargin: Math.round(14 * headerRoot.uiScale)
+                    anchors.bottomMargin: Math.round(13 * headerRoot.uiScale)
+                    spacing: Math.round(8 * headerRoot.uiScale)
+
+                    Text {
+                        text: "VOTRE DÉCOR, À CHACUN SA FAÇON"
+                        font.family: "Inter"
+                        font.pixelSize: Math.max(8, Math.round(10 * headerRoot.uiScale))
+                        font.letterSpacing: 1.3
+                        font.weight: Font.DemiBold
+                        color: "#DDB6C8"
+                    }
+
+                    Text {
+                        text: "Un fond qui parle de vous."
+                        font.family: headerRoot.serifFont
+                        font.pixelSize: Math.max(17, Math.round(24 * headerRoot.uiScale))
+                        color: "#FFF0F5"
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Math.round(8 * headerRoot.uiScale)
+
+                        Repeater {
+                            model: [
+                                { key: "illustration", label: "Illustration" },
+                                { key: "duo", label: "Duo de photos" },
+                                { key: "mosaic", label: "Mosaïque" }
+                            ]
+
+                            Rectangle {
+                                readonly property bool selected: headerRoot.activeWallpaperMode === modelData.key
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Math.max(26, Math.round(32 * headerRoot.uiScale))
+                                radius: Math.round(10 * headerRoot.uiScale)
+                                color: selected ? "#EAB5CA" : (modeArea.containsMouse ? "#5B4156" : "#493445")
+
+                                Behavior on color { ColorAnimation { duration: 130 } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    font.family: "Inter"
+                                    font.pixelSize: Math.max(10, Math.round(12 * headerRoot.uiScale))
+                                    font.weight: Font.Medium
+                                    color: parent.selected ? "#3F2937" : "#F9E4EE"
+                                }
+
+                                MouseArea {
+                                    id: modeArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: headerRoot.applyDecorMode(modelData.key)
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: headerRoot.decorHint
+                        font.family: "Inter"
+                        font.pixelSize: Math.max(9, Math.round(11 * headerRoot.uiScale))
+                        color: "#D8C1CE"
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                }
+            }
+
             Item { Layout.fillWidth: true }
 
-            // Colonne Droite : Alignée exactement sur le bord gauche de la colonne droite (Cadre Photo)
+            // 3. COLONNE DROITE : Horloge alignée sur le bord gauche de la carte photo
             ColumnLayout {
                 Layout.alignment: Qt.AlignTop
                 Layout.preferredWidth: Math.round(headerRoot.width * 0.278)
@@ -108,7 +253,7 @@ PlasmoidItem {
                 Text {
                     text: headerRoot.currentTimeText
                     font.family: "Inter"
-                    font.pixelSize: Math.max(40, Math.round(80 * headerRoot.uiScale))
+                    font.pixelSize: Math.max(40, Math.round(78 * headerRoot.uiScale))
                     font.weight: Font.Light
                     color: "#FAF5F7"
                 }

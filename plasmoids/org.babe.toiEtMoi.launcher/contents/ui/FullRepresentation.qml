@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import QtQuick.Dialogs
+import QtQuick.Effects
 import org.kde.plasma.plasmoid
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasma5support as P5Support
@@ -13,6 +14,7 @@ Item {
     property string favoritePhotoUrl: ""
     property string activeTab: "favorites" // "favorites" | "all"
     property string searchQuery: ""
+    property bool editingTitle: false
 
     // Applications détectées dynamiquement sur le système Linux / Nobara
     property string detectedBrowserName: "Firefox"
@@ -215,106 +217,221 @@ Item {
 
                     Item { Layout.fillHeight: true }
 
-                    // Cadre Ovale Photo Préférée (sans diaporama parasite)
-                    Item {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: 202
-                        Layout.preferredHeight: 268
+                    // Carte Photo Préférée · Illustration officielle Figma + Bouton "Ajouter une photo"
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: 16
+                        color: "#5E4250"
+                        clip: true
+
+                        Image {
+                            id: favPhoto
+                            anchors.fill: parent
+                            source: menuRoot.favoritePhotoUrl
+                            fillMode: Image.PreserveAspectCrop
+                            visible: false
+                            asynchronous: true
+                            layer.enabled: true
+                        }
 
                         Rectangle {
-                            id: ovalFrame
+                            id: favRectMask
                             anchors.fill: parent
-                            radius: width / 2
-                            color: "#523C48"
-                            border.color: ovalHover.containsMouse ? "#C9A5B5" : "#8A6D7B"
-                            border.width: 1.2
-                            clip: true
+                            radius: 16
+                            color: "#FFFFFF"
+                            visible: false
+                            layer.enabled: true
+                        }
 
-                            Behavior on border.color {
-                                ColorAnimation { duration: 150 }
-                            }
+                        MultiEffect {
+                            anchors.fill: parent
+                            source: favPhoto
+                            maskEnabled: true
+                            maskSource: favRectMask
+                            maskThresholdMin: 0.5
+                            maskSpreadAtMin: 1.0
+                            visible: favPhoto.status === Image.Ready
+                        }
+
+                        // État illustré officiel Figma ("Votre personne préférée, ici." + "Ajouter une photo")
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 8
+                            visible: favPhoto.status !== Image.Ready
 
                             Image {
-                                id: favPhoto
-                                anchors.fill: parent
-                                anchors.margins: 2
-                                source: menuRoot.favoritePhotoUrl
-                                fillMode: Image.PreserveAspectCrop
-                                visible: status === Image.Ready
-                                asynchronous: true
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                source: Qt.resolvedUrl("../assets/couple-heart-illustration.svg")
+                                fillMode: Image.PreserveAspectFit
+                                smooth: true
                             }
 
-                            // État fidèle à la Maquette 01 : "Votre photo préférée, ici. — À PERSONNALISER"
-                            ColumnLayout {
-                                anchors.centerIn: parent
-                                spacing: 14
-                                visible: favPhoto.status !== Image.Ready
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: "Votre personne préférée, ici."
+                                font.family: "Inter"
+                                font.pixelSize: 12
+                                color: "#F5E5EE"
+                            }
 
-                                VectorIcon {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    width: 30
-                                    height: 30
-                                    name: "image"
-                                    color: "#E5C6D3"
-                                    strokeWidth: 1.5
-                                }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 34
+                                radius: 10
+                                color: addFavBtn.containsMouse ? "#F5C6D8" : "#EAB5CA"
 
                                 Text {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    text: "Votre photo\npréférée, ici."
-                                    horizontalAlignment: Text.AlignHCenter
+                                    anchors.centerIn: parent
+                                    text: "Ajouter une photo"
                                     font.family: "Inter"
-                                    font.pixelSize: 17
+                                    font.pixelSize: 12
                                     font.weight: Font.Medium
-                                    color: "#FAF5F7"
-                                    lineHeight: 1.25
+                                    color: "#3F2937"
                                 }
 
-                                Text {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    text: "À PERSONNALISER"
-                                    font.family: "Inter"
-                                    font.pixelSize: 10
-                                    font.letterSpacing: 2.0
-                                    color: "#C9B4BE"
+                                MouseArea {
+                                    id: addFavBtn
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: photoPicker.open()
                                 }
+                            }
+                        }
+
+                        // Bouton discret "Changer la photo" en bas quand une photo est déjà choisie
+                        Rectangle {
+                            visible: favPhoto.status === Image.Ready
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.margins: 10
+                            height: 30
+                            radius: 9
+                            color: changeFavBtn.containsMouse ? "#E63F2D3A" : "#CC2A1F29"
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "Changer la photo"
+                                font.family: "Inter"
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                                color: "#F9E4EE"
                             }
 
                             MouseArea {
-                                id: ovalHover
+                                id: changeFavBtn
                                 anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
                                 hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
                                 onClicked: photoPicker.open()
                             }
                         }
                     }
 
-                    Item { Layout.fillHeight: true }
-
-                    // Signature "Toi & moi" en Serif éditorial (Playfair Display)
+                    // Signature "Toi & moi" + bouton "Modifier le titre" (Figma 7:2)
                     ColumnLayout {
+                        Layout.fillWidth: true
                         spacing: 4
+
                         Text {
+                            visible: !menuRoot.editingTitle
                             text: Plasmoid.configuration.coupleTitle || "Toi & moi"
                             font.family: menuRoot.serifFont
-                            font.pixelSize: 38
+                            font.pixelSize: 36
                             color: "#FAF5F7"
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
                         }
 
                         Text {
+                            visible: !menuRoot.editingTitle
                             text: Plasmoid.configuration.coupleSubtitle || "Notre petit univers."
                             font.family: "Inter"
-                            font.pixelSize: 15
+                            font.pixelSize: 14
                             color: "#D9C7D0"
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
                         }
 
-                        Item { Layout.preferredHeight: 8 }
+                        // Éditeur inline du titre et sous-titre
+                        ColumnLayout {
+                            visible: menuRoot.editingTitle
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            QQC2.TextField {
+                                id: titleEditField
+                                Layout.fillWidth: true
+                                text: Plasmoid.configuration.coupleTitle || "Toi & moi"
+                                placeholderText: "Titre (ex: Toi & moi)"
+                                color: "#FAF5F7"
+                                font.family: "Inter"
+                                font.pixelSize: 12
+                                background: Rectangle { radius: 8; color: "#2D212B"; border.color: "#7A5B6B"; border.width: 1 }
+                            }
+
+                            QQC2.TextField {
+                                id: subtitleEditField
+                                Layout.fillWidth: true
+                                text: Plasmoid.configuration.coupleSubtitle || "Notre petit univers."
+                                placeholderText: "Sous-titre"
+                                color: "#FAF5F7"
+                                font.family: "Inter"
+                                font.pixelSize: 11
+                                background: Rectangle { radius: 8; color: "#2D212B"; border.color: "#7A5B6B"; border.width: 1 }
+                            }
+                        }
+
+                        Item { Layout.preferredHeight: 4 }
+
+                        Rectangle {
+                            width: menuRoot.editingTitle ? 110 : 136
+                            height: 28
+                            radius: 9
+                            color: editTitleArea.containsMouse ? "#5B4254" : "#493445"
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: menuRoot.editingTitle ? "Enregistrer" : "Modifier le titre"
+                                font.family: "Inter"
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                                color: "#F9E4EE"
+                            }
+
+                            MouseArea {
+                                id: editTitleArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (menuRoot.editingTitle) {
+                                        if (titleEditField.text.trim().length > 0) {
+                                            Plasmoid.configuration.coupleTitle = titleEditField.text.trim();
+                                        }
+                                        if (subtitleEditField.text.trim().length > 0) {
+                                            Plasmoid.configuration.coupleSubtitle = subtitleEditField.text.trim();
+                                        }
+                                        menuRoot.editingTitle = false;
+                                    } else {
+                                        titleEditField.text = Plasmoid.configuration.coupleTitle || "Toi & moi";
+                                        subtitleEditField.text = Plasmoid.configuration.coupleSubtitle || "Notre petit univers.";
+                                        menuRoot.editingTitle = true;
+                                    }
+                                }
+                            }
+                        }
+
+                        Item { Layout.preferredHeight: 4 }
 
                         Text {
-                            text: "Un bureau qui nous ressemble."
+                            text: "Vos choix, sur cet appareil."
                             font.family: "Inter"
-                            font.pixelSize: 12
+                            font.pixelSize: 11
                             color: "#B4A0AA"
                         }
                     }

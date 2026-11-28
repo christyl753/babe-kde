@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="32" viewBox="0 0 128 32">
+  <defs>
+    <style id="current-color-scheme" type="text/css">
+      .ColorScheme-Text { color:#E6DCE1; }
+      .ColorScheme-Highlight { color:#F2B8CC; }
+    </style>
+  </defs>
+
+  <g id="Battery" transform="translate(0,0)">
+    <rect width="22" height="22" fill="none"/>
+    <rect x="2.5" y="6.6" width="14.8" height="8.8" rx="2.2" fill="none" stroke="#E6DCE1" stroke-width="1.5"/>
+    <path d="M 19.2,9.2 L 19.2,12.8" fill="none" stroke="#E6DCE1" stroke-width="1.6" stroke-linecap="round"/>
+  </g>
+  <g id="22-22-Battery" transform="translate(0,0)">
+    <rect width="22" height="22" fill="none"/>
+    <rect x="2.5" y="6.6" width="14.8" height="8.8" rx="2.2" fill="none" stroke="#E6DCE1" stroke-width="1.5"/>
+    <path d="M 19.2,9.2 L 19.2,12.8" fill="none" stroke="#E6DCE1" stroke-width="1.6" stroke-linecap="round"/>
+  </g>
+  <g id="Fill100" transform="translate(26,0)"><rect width="22" height="22" fill="none"/><rect x="4.8" y="8.8" width="10.2" height="4.4" rx="1" fill="#E6DCE1"/></g>
+  <g id="22-22-Fill100" transform="translate(26,0)"><rect width="22" height="22" fill="none"/><rect x="4.8" y="8.8" width="10.2" height="4.4" rx="1" fill="#E6DCE1"/></g>
+  <g id="Fill80" transform="translate(52,0)"><rect width="22" height="22" fill="none"/><rect x="4.8" y="8.8" width="8.2" height="4.4" rx="1" fill="#E6DCE1"/></g>
+  <g id="22-22-Fill80" transform="translate(52,0)"><rect width="22" height="22" fill="none"/><rect x="4.8" y="8.8" width="8.2" height="4.4" rx="1" fill="#E6DCE1"/></g>
+  <g id="Fill50" transform="translate(78,0)"><rect width="22" height="22" fill="none"/><rect x="4.8" y="8.8" width="5.2" height="4.4" rx="1" fill="#E6DCE1"/></g>
+  <g id="22-22-Fill50" transform="translate(78,0)"><rect width="22" height="22" fill="none"/><rect x="4.8" y="8.8" width="5.2" height="4.4" rx="1" fill="#E6DCE1"/></g>
+  <g id="Fill20" transform="translate(104,0)"><rect width="22" height="22" fill="none"/><rect x="4.8" y="8.8" width="2.4" height="4.4" rx="1" fill="#F2B8CC"/></g>
+  <g id="22-22-Fill20" transform="translate(104,0)"><rect width="22" height="22" fill="none"/><rect x="4.8" y="8.8" width="2.4" height="4.4" rx="1" fill="#F2B8CC"/></g>
+</svg>

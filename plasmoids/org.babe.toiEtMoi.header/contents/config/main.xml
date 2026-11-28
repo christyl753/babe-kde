@@ -12,6 +12,9 @@
       <default>Un peu de nous,
 partout.</default>
     </entry>
+    <entry name="wallpaperMode" type="String">
+      <default>illustration</default>
+    </entry>
     <entry name="onlyOnFirstDesktop" type="Bool">
       <default>true</default>
     </entry>
