@@ -83,7 +83,12 @@ type VectorName =
   | 'grid'
   | 'move'
   | 'help'
-  | 'volume';
+  | 'volume'
+  | 'bell'
+  | 'chevronUp'
+  | 'wifi'
+  | 'battery'
+  | 'plus';
 
 function VectorIcon({
   name,
@@ -235,6 +240,43 @@ function VectorIcon({
           <path d="M16.8 8.8a4.5 4.5 0 0 1 0 6.4M19.3 6.5a7.8 7.8 0 0 1 0 11" />
         </svg>
       );
+    case 'bell':
+      return (
+        <svg {...common}>
+          <path d="M6.5 16.5h11l-1.3-2.2V10a4.2 4.2 0 1 0-8.4 0v4.3l-1.3 2.2Z" />
+          <path d="M10.2 19a2 2 0 0 0 3.6 0" />
+        </svg>
+      );
+    case 'chevronUp':
+      return (
+        <svg {...common}>
+          <path d="m7 14.5 5-5 5 5" />
+        </svg>
+      );
+    case 'wifi':
+      return (
+        <svg {...common}>
+          <path d="M4.5 9.5a11 11 0 0 1 15 0" />
+          <path d="M7.5 13a6.8 6.8 0 0 1 9 0" />
+          <circle cx="12" cy="17.2" r="1.2" fill={color} stroke="none" />
+        </svg>
+      );
+    case 'battery':
+      return (
+        <svg {...common}>
+          <rect x="2.5" y="7" width="16.5" height="10" rx="2" />
+          <path d="M21 10v4" />
+          <rect x="5" y="9.5" width="3" height="5" rx="0.5" fill={color} stroke="none" />
+          <rect x="9" y="9.5" width="3" height="5" rx="0.5" fill={color} stroke="none" />
+          <rect x="13" y="9.5" width="3" height="5" rx="0.5" fill={color} stroke="none" />
+        </svg>
+      );
+    case 'plus':
+      return (
+        <svg {...common}>
+          <path d="M12 6v12M6 12h12" />
+        </svg>
+      );
   }
 }
 
@@ -328,10 +370,13 @@ function loadSavedOffsets(): WidgetOffsets {
 
 function DockBarApp() {
   const [tasks, setTasks] = useState<DockTaskItem[]>([]);
-  const [iconsVisible, setIconsVisible] = useState(false);
-  const [coupleTitle, setCoupleTitle] = useState('Notre espace');
-  const [clockText, setClockText] = useState('14:15');
-  const [shortDateText, setShortDateText] = useState('28/11/2026');
+  const [battery, setBattery] = useState<{ hasBattery: boolean; percent: number; isCharging: boolean }>({
+    hasBattery: true,
+    percent: 86,
+    isCharging: false,
+  });
+  const [clockText, setClockText] = useState('21:08');
+  const [shortDateText, setShortDateText] = useState('27/11/2026');
 
   useEffect(() => {
     document.body.classList.add('dock-mode');
@@ -358,7 +403,6 @@ function DockBarApp() {
         if (!r.ok) return;
         const d = (await r.json()) as DesktopState;
         applyPaletteToCss(d.palette);
-        if (d.coupleTitle) setCoupleTitle(d.coupleTitle);
       } catch {
         // ignore offline
       }
@@ -372,10 +416,14 @@ function DockBarApp() {
     const wv = getWebViewBridge();
     if (!wv) return;
     const onMsg = (ev: { data: unknown }) => {
-      const msg = ev.data as { type?: string; tasks?: DockTaskItem[]; iconsVisible?: boolean };
+      const msg = ev.data as {
+        type?: string;
+        tasks?: DockTaskItem[];
+        battery?: { hasBattery: boolean; percent: number; isCharging: boolean };
+      };
       if (msg?.type === 'dock_state') {
         setTasks(Array.isArray(msg.tasks) ? msg.tasks : []);
-        setIconsVisible(Boolean(msg.iconsVisible));
+        if (msg.battery) setBattery(msg.battery);
       }
     };
     wv.addEventListener('message', onMsg);
@@ -404,17 +452,21 @@ function DockBarApp() {
   };
 
   const pinnedFive = WIN_PINNED_APPS.filter((a) => a.id !== 'photos');
+  const nonPinnedTasks = tasks.filter(
+    (t) => !pinnedFive.some((p) => p.match.some((m) => t.processName.toLowerCase().includes(m)))
+  );
 
   return (
     <div className="toi-dock-stage">
       <nav className="toi-dock-bar">
+        {/* GAUCHE : Bouton Cœur Rose + 5 Icônes vectorielles + Fenêtres ouvertes */}
         <div className="dock-left">
           <button
             className="dock-heart-btn"
             title="Menu Démarrer Toi & moi (Ctrl+Shift+Espace)"
             onClick={() => sendDockCmd('toggle_start')}
           >
-            <VectorIcon name="heart" size={17} color="var(--win-accent-text)" />
+            <VectorIcon name="heart" size={17} color="#221A23" />
           </button>
 
           <div className="dock-sep" />
@@ -424,23 +476,23 @@ function DockBarApp() {
             return (
               <button
                 key={app.id}
-                className={`dock-icon-btn ${match?.isActive ? 'active' : ''}`}
+                className={`dock-icon-btn ${match ? 'running' : ''} ${match?.isActive ? 'active' : ''}`}
                 title={app.title}
                 onClick={() => launchEssential(app)}
               >
-                <VectorIcon name={app.icon} size={17} color={app.color} />
+                <VectorIcon name={app.icon} size={18} color={app.color} />
                 {match && <span className="dot-indicator" />}
               </button>
             );
           })}
 
-          {tasks.length > 0 && <div className="dock-sep" />}
+          {nonPinnedTasks.length > 0 && <div className="dock-sep" />}
 
-          {tasks.slice(0, 8).map((task) => (
+          {nonPinnedTasks.slice(0, 7).map((task) => (
             <button
               key={task.hwnd}
-              className={`dock-icon-btn ${task.isActive ? 'active' : ''} ${task.isMinimized ? 'minimized' : ''}`}
-              title={`${task.title} (clic milieu pour fermer)`}
+              className={`dock-icon-btn ${task.isActive ? 'active' : 'running'} ${task.isMinimized ? 'minimized' : ''}`}
+              title={`${task.title} (clic milieu ou droit pour fermer)`}
               onClick={() => getWebViewBridge()?.postMessage({ type: 'task_click', hwnd: task.hwnd })}
               onAuxClick={(e) => {
                 if (e.button === 1) {
@@ -463,56 +515,76 @@ function DockBarApp() {
           ))}
         </div>
 
+        {/* CENTRE : Onglets Bureaux virtuels fidèles aux Maquettes 02 & 03 ("01 Notre espace" | "02" | "+") */}
         <div className="dock-center">
           <button
             className="dock-space-pill"
-            title="Afficher / libérer Notre espace"
+            title="Bureau 01 · Notre espace (clic : Afficher le bureau, molette : changer de bureau)"
             onClick={() => sendDockCmd('show_desktop')}
+            onWheel={(e) => sendDockCmd(e.deltaY > 0 ? 'vdesk_next' : 'vdesk_prev')}
           >
-            <span style={{ color: 'var(--win-accent)', fontWeight: 700 }}>01</span>
-            <span>{coupleTitle}</span>
+            <span style={{ color: '#C4B2BD', fontSize: 11 }}>01</span>
+            <span>Notre espace</span>
           </button>
 
           <button
-            className="dock-tool-pill"
-            title="Personnaliser le décor & fond Windows 11"
-            onClick={() => sendDockCmd('toggle_decor')}
+            className="dock-vdesk-tab"
+            title="Bureau 02 / Vue des bureaux Windows 11"
+            onClick={() => sendDockCmd('vdesk_next')}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              sendDockCmd('task_view');
+            }}
           >
-            <VectorIcon name="heart" size={13} color="var(--win-accent)" />
-            <span>Décor</span>
+            02
           </button>
 
           <button
-            className="dock-tool-pill"
-            title="Déplacer les widgets sur le bureau"
-            onClick={() => sendDockCmd('toggle_edit_mode')}
+            className="dock-vdesk-tab"
+            title="Nouveau bureau virtuel Windows 11"
+            onClick={() => sendDockCmd('vdesk_new')}
           >
-            <VectorIcon name="move" size={13} />
-          </button>
-
-          <button
-            className={`dock-tool-pill ${iconsVisible ? 'active' : ''}`}
-            title={iconsVisible ? 'Masquer les icônes du bureau' : 'Afficher les icônes du bureau'}
-            onClick={() => sendDockCmd('toggle_desktop_icons')}
-          >
-            <VectorIcon name="grid" size={13} />
+            <VectorIcon name="plus" size={13} color="#8E7F88" />
           </button>
         </div>
 
+        {/* DROITE : Zone système vectorielle exacte (Cloche, ^, Wi-Fi, Volume, Batterie %, 21:08 / 27/11/2026, Bureau) */}
         <div className="dock-right">
           <button
-            className="dock-tool-pill"
-            title="Relier ToiEtMoi.apk & Guides"
-            onClick={() => sendDockCmd('open_pairing')}
+            className="dock-sys-btn"
+            title="Notifications Windows 11 (clic droit : Liaison & QR)"
+            onClick={() => sendDockCmd('notifications')}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              sendDockCmd('open_pairing');
+            }}
           >
-            <VectorIcon name="help" size={14} color="var(--win-accent)" />
-            <span>Aide &amp; Liaison</span>
+            <VectorIcon name="bell" size={15} color="#EAE0E6" />
           </button>
 
           <button
-            className="dock-icon-btn"
-            style={{ width: 32, height: 32 }}
-            title="Couper / Rétablir le son Windows"
+            className="dock-sys-btn"
+            title="Votre décor & options du bureau (clic droit : icônes du bureau)"
+            onClick={() => sendDockCmd('toggle_decor')}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              sendDockCmd('toggle_desktop_icons');
+            }}
+          >
+            <VectorIcon name="chevronUp" size={15} color="#EAE0E6" />
+          </button>
+
+          <button
+            className="dock-sys-btn"
+            title="Wi-Fi & Paramètres rapides Windows 11"
+            onClick={() => sendDockCmd('quick_settings')}
+          >
+            <VectorIcon name="wifi" size={15} color="#EAE0E6" />
+          </button>
+
+          <button
+            className="dock-sys-btn"
+            title="Couper / Rétablir le son (clic droit : Paramètres rapides)"
             onClick={() =>
               fetch('/api/windows/launch', {
                 method: 'POST',
@@ -520,26 +592,40 @@ function DockBarApp() {
                 body: JSON.stringify({ action: 'volume_mute' }),
               }).catch(() => undefined)
             }
+            onContextMenu={(e) => {
+              e.preventDefault();
+              sendDockCmd('quick_settings');
+            }}
           >
-            <VectorIcon name="volume" size={15} color="var(--win-muted)" />
+            <VectorIcon name="volume" size={15} color="#EAE0E6" />
           </button>
+
+          {battery.hasBattery && (
+            <button
+              className="dock-sys-btn"
+              title={`Batterie : ${battery.percent} %${battery.isCharging ? ' (en charge)' : ''}`}
+              onClick={() => sendDockCmd('quick_settings')}
+            >
+              <VectorIcon name="battery" size={17} color="#EAE0E6" />
+              <span style={{ fontSize: 11, color: '#EAE0E6', fontWeight: 500 }}>{battery.percent} %</span>
+            </button>
+          )}
 
           <button
             className="dock-clock-btn"
-            title="Ouvrir Votre décor"
-            onClick={() => sendDockCmd('toggle_decor')}
+            title="Calendrier & Notifications Windows 11"
+            onClick={() => sendDockCmd('notifications')}
           >
             <div style={{ fontSize: 12, fontWeight: 600 }}>{clockText}</div>
-            <div style={{ fontSize: 10, color: 'var(--win-muted)' }}>{shortDateText}</div>
+            <div style={{ fontSize: 10, color: '#A898A1' }}>{shortDateText}</div>
           </button>
 
           <button
-            className="dock-icon-btn"
-            style={{ width: 30, height: 32 }}
-            title="Afficher le bureau (réduire les fenêtres)"
+            className="dock-sys-btn"
+            title="Afficher le bureau"
             onClick={() => sendDockCmd('show_desktop')}
           >
-            <VectorIcon name="desktop" size={14} color="var(--win-muted)" />
+            <VectorIcon name="desktop" size={14} color="#EAE0E6" />
           </button>
         </div>
       </nav>

@@ -177,6 +177,66 @@ internal static class DesktopIntegration
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr hObject);
 
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+    private const uint KEYEVENTF_KEYUP = 0x0002;
+    private const byte VK_LWIN = 0x5B;
+    private const byte VK_CONTROL = 0x11;
+    private const byte VK_LEFT = 0x25;
+    private const byte VK_RIGHT = 0x27;
+    private const byte VK_TAB = 0x09;
+
+    public static void SendWinShortcut(string shortcut)
+    {
+        switch (shortcut)
+        {
+            case "quick_settings": // Win + A
+                PressCombo(VK_LWIN, (byte)'A');
+                break;
+            case "notifications": // Win + N
+                PressCombo(VK_LWIN, (byte)'N');
+                break;
+            case "task_view": // Win + Tab
+                PressCombo(VK_LWIN, VK_TAB);
+                break;
+            case "vdesk_new": // Ctrl + Win + D
+                PressCombo(VK_CONTROL, VK_LWIN, (byte)'D');
+                break;
+            case "vdesk_prev": // Ctrl + Win + Left
+                PressCombo(VK_CONTROL, VK_LWIN, VK_LEFT);
+                break;
+            case "vdesk_next": // Ctrl + Win + Right
+                PressCombo(VK_CONTROL, VK_LWIN, VK_RIGHT);
+                break;
+        }
+    }
+
+    private static void PressCombo(params byte[] keys)
+    {
+        for (int i = 0; i < keys.Length; i++)
+            keybd_event(keys[i], 0, 0, UIntPtr.Zero);
+        for (int i = keys.Length - 1; i >= 0; i--)
+            keybd_event(keys[i], 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+    }
+
+    public static object GetBatteryStatus()
+    {
+        try
+        {
+            var ps = System.Windows.Forms.SystemInformation.PowerStatus;
+            bool hasBattery = ps.BatteryChargeStatus != System.Windows.Forms.BatteryChargeStatus.NoSystemBattery
+                && ps.BatteryChargeStatus != System.Windows.Forms.BatteryChargeStatus.Unknown;
+            int percent = hasBattery ? Math.Clamp((int)Math.Round(ps.BatteryLifePercent * 100f), 0, 100) : 100;
+            bool isCharging = ps.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Online;
+            return new { hasBattery, percent, isCharging };
+        }
+        catch
+        {
+            return new { hasBattery = false, percent = 100, isCharging = true };
+        }
+    }
+
     private static readonly Dictionary<IntPtr, bool> _clickThroughState = new();
     private static readonly Dictionary<string, string> _iconCache = new(StringComparer.OrdinalIgnoreCase);
 

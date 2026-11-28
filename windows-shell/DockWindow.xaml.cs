@@ -116,6 +116,10 @@ public partial class DockWindow : Window
                             _desktopWindow.TriggerOverlayAction("close_overlays");
                             PublishDockState();
                         }
+                        else if (action is "quick_settings" or "notifications" or "task_view" or "vdesk_new" or "vdesk_prev" or "vdesk_next")
+                        {
+                            DesktopIntegration.SendWinShortcut(action);
+                        }
                         else
                         {
                             _desktopWindow.TriggerOverlayAction(action);
@@ -176,6 +180,7 @@ public partial class DockWindow : Window
             type = "dock_state",
             tasks,
             iconsVisible = DesktopIntegration.IsDesktopIconsVisible(),
+            battery = DesktopIntegration.GetBatteryStatus(),
         }, _jsonOptions);
         DockWebView.CoreWebView2.PostWebMessageAsJson(json);
     }
