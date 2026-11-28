@@ -124,6 +124,7 @@ fun BabeCompanionScreen() {
     var isBusy by remember { mutableStateOf(false) }
     var desktopState by remember { mutableStateOf<DesktopState?>(null) }
     var guideSlideIndex by remember { mutableIntStateOf(0) }
+    var showManualFields by remember { mutableStateOf(false) }
 
     // Onglet Mot du matin
     var messageBody by remember { mutableStateOf("") }
@@ -714,14 +715,20 @@ fun BabeCompanionScreen() {
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Text(
-                                        "Relier au PC KDE",
+                                        "Relier au PC en 1 geste",
                                         color = TextPrimary,
-                                        fontSize = 19.sp,
+                                        fontSize = 20.sp,
                                         fontFamily = FontFamily.Serif
                                     )
 
-                                    // Bouton natif Google Code Scanner pour scanner le QR Code affiché sur le bureau KDE
-                                    OutlinedButton(
+                                    Text(
+                                        text = "Une seule fois suffit : scanne le QR Code sur son écran (aucune autre app à installer) et ton téléphone restera relié automatiquement.",
+                                        color = TextMuted,
+                                        fontSize = 13.sp
+                                    )
+
+                                    // Bouton principal 1-tap : Scanner le QR Code du PC (sauvegardé à vie)
+                                    Button(
                                         onClick = {
                                             val options = GmsBarcodeScannerOptions.Builder()
                                                 .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
@@ -742,10 +749,11 @@ fun BabeCompanionScreen() {
                                                             res.onSuccess {
                                                                 desktopState = it
                                                                 isConnected = true
-                                                                statusBanner = "QR Code scanné et connecté au bureau KDE ✓"
+                                                                statusBanner = "C'est prêt ! Ton téléphone est relié à son bureau ♡"
                                                                 selectedTab = 0
                                                             }.onFailure { err ->
                                                                 isConnected = false
+                                                                showManualFields = true
                                                                 statusBanner = "QR scanné (${parsed.serverUrl}), mais connexion impossible : ${err.message}"
                                                             }
                                                             isBusy = false
@@ -755,72 +763,9 @@ fun BabeCompanionScreen() {
                                                     }
                                                 }
                                                 .addOnFailureListener { err ->
+                                                    showManualFields = true
                                                     statusBanner = "Scanner indisponible (${err.message}). Colle le lien ci-dessous."
                                                 }
-                                        },
-                                        enabled = !isBusy,
-                                        border = BorderStroke(1.dp, RoseAccent),
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(48.dp)
-                                    ) {
-                                        Text(
-                                            text = "📷  Scanner le QR Code du PC",
-                                            color = RoseAccent,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-
-                                    OutlinedTextField(
-                                        value = serverUrl,
-                                        onValueChange = { raw ->
-                                            if (raw.contains("?pair=") || raw.contains("?code=")) {
-                                                val parsed = api.parseInviteLink(raw, pairingCode)
-                                                serverUrl = parsed.serverUrl
-                                                pairingCode = parsed.pairingCode
-                                            } else {
-                                                serverUrl = raw
-                                            }
-                                        },
-                                        label = { Text("URL du PC ou lien d'invitation") },
-                                        placeholder = { Text("https://mon-pc.tailXXXX.ts.net ou https://xxx.trycloudflare.com") },
-                                        singleLine = true,
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = textFieldColors()
-                                    )
-
-                                    OutlinedTextField(
-                                        value = pairingCode,
-                                        onValueChange = { pairingCode = it },
-                                        label = { Text("Code secret couple") },
-                                        singleLine = true,
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = textFieldColors()
-                                    )
-
-                                    Button(
-                                        onClick = {
-                                            scope.launch {
-                                                isBusy = true
-                                                val parsed = api.parseInviteLink(serverUrl, pairingCode)
-                                                serverUrl = parsed.serverUrl
-                                                pairingCode = parsed.pairingCode
-                                                api.saveConfig(parsed)
-                                                val res = api.fetchState(parsed)
-                                                res.onSuccess {
-                                                    desktopState = it
-                                                    isConnected = true
-                                                    statusBanner = "Connecté au bureau KDE (${it.messageCount} messages, ${it.photoCount} photos) ✓"
-                                                    selectedTab = 0
-                                                }.onFailure {
-                                                    isConnected = false
-                                                    statusBanner = "Connexion impossible : ${it.message}"
-                                                }
-                                                isBusy = false
-                                            }
                                         },
                                         enabled = !isBusy,
                                         colors = ButtonDefaults.buttonColors(
@@ -830,9 +775,91 @@ fun BabeCompanionScreen() {
                                         shape = RoundedCornerShape(15.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(50.dp)
+                                            .height(52.dp)
                                     ) {
-                                        Text("Tester & relier", fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            text = "📷  Scanner le QR Code du PC",
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 15.sp
+                                        )
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = { showManualFields = !showManualFields },
+                                        border = BorderStroke(1.dp, PlumBorder),
+                                        shape = RoundedCornerShape(13.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = if (showManualFields) "Masquer la saisie manuelle" else "Ou coller un lien d'invitation reçu par message",
+                                            color = TextMuted,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+
+                                    if (showManualFields || serverUrl.isNotBlank()) {
+                                        OutlinedTextField(
+                                            value = serverUrl,
+                                            onValueChange = { raw ->
+                                                if (raw.contains("?pair=") || raw.contains("?code=")) {
+                                                    val parsed = api.parseInviteLink(raw, pairingCode)
+                                                    serverUrl = parsed.serverUrl
+                                                    pairingCode = parsed.pairingCode
+                                                } else {
+                                                    serverUrl = raw
+                                                }
+                                            },
+                                            label = { Text("URL du PC ou lien d'invitation") },
+                                            placeholder = { Text("https://goat.tail71beb4.ts.net") },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = textFieldColors()
+                                        )
+
+                                        OutlinedTextField(
+                                            value = pairingCode,
+                                            onValueChange = { pairingCode = it },
+                                            label = { Text("Code secret couple") },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = textFieldColors()
+                                        )
+
+                                        Button(
+                                            onClick = {
+                                                scope.launch {
+                                                    isBusy = true
+                                                    val parsed = api.parseInviteLink(serverUrl, pairingCode)
+                                                    serverUrl = parsed.serverUrl
+                                                    pairingCode = parsed.pairingCode
+                                                    api.saveConfig(parsed)
+                                                    val res = api.fetchState(parsed)
+                                                    res.onSuccess {
+                                                        desktopState = it
+                                                        isConnected = true
+                                                        statusBanner = "Connecté au bureau KDE (${it.messageCount} messages, ${it.photoCount} photos) ✓"
+                                                        selectedTab = 0
+                                                    }.onFailure {
+                                                        isConnected = false
+                                                        statusBanner = "Connexion impossible : ${it.message}"
+                                                    }
+                                                    isBusy = false
+                                                }
+                                            },
+                                            enabled = !isBusy,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = PlumCardSoft,
+                                                contentColor = RoseAccent
+                                            ),
+                                            shape = RoundedCornerShape(15.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp)
+                                        ) {
+                                            Text("Tester & relier", fontWeight = FontWeight.SemiBold)
+                                        }
                                     }
                                 }
                             }

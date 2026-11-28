@@ -21,8 +21,12 @@ TS_DNS=$(tailscale status --json | python3 -c 'import json,sys; d=json.load(sys.
 TS_IP=$(tailscale ip -4 | head -n1 | tr -d '[:space:]')
 
 if [[ -n "$TS_DNS" ]]; then
-  echo "[4/4] Activation de Tailscale Serve HTTPS (https://${TS_DNS} -> http://127.0.0.1:8765)..."
-  sudo tailscale serve --bg 8765 || true
+  echo "[4/4] Activation de Tailscale Funnel HTTPS (https://${TS_DNS} -> http://127.0.0.1:8765)..."
+  echo "      (Aucun VPN Tailscale à installer sur le téléphone de ta copine !)"
+  if ! sudo tailscale funnel --bg 8765; then
+    echo "Funnel non activé sur le compte, bascule sur Tailscale Serve privé..."
+    sudo tailscale serve --bg 8765 || true
+  fi
   TARGET_URL="https://${TS_DNS}"
 else
   TARGET_URL="http://${TS_IP}:8765"
@@ -38,5 +42,5 @@ echo "Configuration terminée !"
 python3 -c 'import json,sys; p=json.loads(sys.argv[1]).get("pairing",{}); print("URL d'\''invitation :", p.get("companionUrl")); print("Code couple      :", p.get("code"))' "$RESP"
 echo ""
 echo "Sur le téléphone de ta copine :"
-echo "  1. Installe l'app Tailscale (Play Store) et connecte-la à ton réseau Tailscale."
-echo "  2. Installe ToiEtMoi.apk et colle l'URL d'invitation ci-dessus dans l'onglet Connexion."
+echo "  1. Installe uniquement ToiEtMoi.apk (aucune app Tailscale requise avec Funnel !)."
+echo "  2. Ouvre Toi et Moi -> appuie sur « Scanner le QR Code du PC » -> c'est relié à vie."
