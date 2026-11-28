@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 # Lance le démon Windows 11 en arrière-plan et ouvre l'interface Fluent Mica
 # en fenêtre d'application dédiée (Edge / Chrome --app) sans barre d'adresse.
 # =============================================================================
@@ -22,9 +22,9 @@ $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
 $chrome = "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe"
 
 if (Test-Path $edge) {
-    Start-Process -FilePath $edge -ArgumentList "--app=$url --start-maximized"
+    Start-Process -FilePath $edge -ArgumentList "--app=$url", "--start-maximized"
 } elseif (Test-Path $chrome) {
-    Start-Process -FilePath $chrome -ArgumentList "--app=$url --start-maximized"
+    Start-Process -FilePath $chrome -ArgumentList "--app=$url", "--start-maximized"
 } else {
     Start-Process $url
 }

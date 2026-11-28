@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 # Installation complète "Toi & moi · Notre petit univers" pour WINDOWS 11
 # - Installe Pillow (fond adaptatif) et compile les interfaces Fluent & Mobile
 # - Déploie le démon dans %LOCALAPPDATA%\ToiEtMoi (100% compatible ToiEtMoi.apk)
@@ -41,14 +41,15 @@ Write-Host "[4/5] Déploiement du démon de synchronisation (port 8765)..."
 Copy-Item (Join-Path $RepoRoot "sync-daemon\babe_kde_syncd.py") $BinDir -Force
 Copy-Item (Join-Path $RepoRoot "sync-daemon\windows_bridge.py") $BinDir -Force
 
-# Règle pare-feu Windows (réseau Privé uniquement)
-try {
+# Regle pare-feu Windows (reseau Prive uniquement, executee seulement si terminal Administrateur)
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if ($isAdmin) {
     $rule = Get-NetFirewallRule -DisplayName "Toi et moi Sync Daemon (8765)" -ErrorAction SilentlyContinue
     if (-not $rule) {
         New-NetFirewallRule -DisplayName "Toi et moi Sync Daemon (8765)" -Direction Inbound -Protocol TCP -LocalPort 8765 -Action Allow -Profile Private | Out-Null
     }
-} catch {
-    Write-Host "  (Note : lance en Administrateur si tu veux ouvrir automatiquement le port 8765 sur le Wi-Fi Privé)" -ForegroundColor Yellow
+} else {
+    Write-Host "  (Info : pare-feu Wi-Fi local ignore sans droits Admin ; localhost, Tailscale et Tunnel HTTPS fonctionnent sans Admin)" -ForegroundColor Yellow
 }
 
 # 5. Création des raccourcis Bureau + Démarrage automatique Windows 11
