@@ -1,18 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import {
   compressImageFile,
+  configureRemoteConnection,
   DaemonStateResponse,
   fetchDaemonState,
-  getInitialPairingCode,
+  initClientConfigFromUrl,
+  isSupabaseDirectMode,
+  RemoteConnectionMode,
   sendMorningMessage,
   uploadSouvenirPhoto,
 } from './lib/syncService';
 
 export default function App() {
-  const [pairingCode, setPairingCode] = useState<string>(() => getInitialPairingCode());
+  const [initialCfg] = useState(() => initClientConfigFromUrl());
+  const [pairingCode, setPairingCode] = useState<string>(initialCfg.pairingCode);
   const [connected, setConnected] = useState<boolean>(false);
   const [daemonState, setDaemonState] = useState<DaemonStateResponse | null>(null);
-  const [activeTab, setActiveTab] = useState<'morning' | 'souvenirs'>('morning');
+  const [activeTab, setActiveTab] = useState<'morning' | 'souvenirs' | 'remote'>('morning');
 
   // Compositeur du mot du matin
   const [body, setBody] = useState(
@@ -26,12 +30,19 @@ export default function App() {
   const [caption, setCaption] = useState('Notre petit coin à nous.');
   const [setAsMenuCover, setSetAsMenuCover] = useState(false);
 
+  // Configuration de l'instance à distance & génération du QR Code (Zéro coût partagé)
+  const [remoteMode, setRemoteMode] = useState<RemoteConnectionMode>('lan');
+  const [customPublicUrl, setCustomPublicUrl] = useState('');
+  const [hostedCompanionBaseUrl, setHostedCompanionBaseUrl] = useState('');
+  const [supabaseUrl, setSupabaseUrl] = useState(initialCfg.supabaseUrl);
+  const [supabaseAnonKey, setSupabaseAnonKey] = useState(initialCfg.supabaseKey);
+
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(null);
 
   const showToast = (text: string, isError = false) => {
     setNotice({ text, isError });
-    window.setTimeout(() => setNotice(null), 4200);
+    window.setTimeout(() => setNotice(null), 4500);
   };
 
   const refreshState = async () => {
@@ -39,8 +50,16 @@ export default function App() {
       const st = await fetchDaemonState();
       setDaemonState(st);
       setConnected(true);
+      if (st.pairing) {
+        if (st.pairing.mode) setRemoteMode(st.pairing.mode);
+        if (st.pairing.customPublicUrl !== undefined) setCustomPublicUrl(st.pairing.customPublicUrl);
+        if (st.pairing.hostedCompanionBaseUrl !== undefined) {
+          setHostedCompanionBaseUrl(st.pairing.hostedCompanionBaseUrl);
+        }
+        if (st.pairing.supabaseUrl) setSupabaseUrl(st.pairing.supabaseUrl);
+      }
     } catch {
-      setConnected(false);
+      setConnected(isSupabaseDirectMode());
     }
   };
 
@@ -63,15 +82,15 @@ export default function App() {
         scheduledTime,
         deliverImmediately: deliveryMode === 'now',
       });
-      setDaemonState(updated);
+      if (updated) setDaemonState(updated);
       setConnected(true);
       showToast(
         deliveryMode === 'now'
-          ? 'Ton mot doux est affiché sur son bureau KDE.'
-          : `Ton mot doux est programmé pour ${scheduledTime}.`
+          ? '💌 Ton mot doux est envoyé sur son bureau KDE !'
+          : `⏰ Ton mot doux est programmé pour ${scheduledTime} sur son bureau KDE.`
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Bureau KDE injoignable sur le réseau.', true);
+      showToast(err instanceof Error ? err.message : 'Bureau KDE injoignable.', true);
     } finally {
       setBusy(false);
     }
@@ -89,9 +108,9 @@ export default function App() {
         imageDataUrl: dataUrl,
         setAsFavorite: setAsMenuCover,
       });
-      setDaemonState(updated);
+      if (updated) setDaemonState(updated);
       setConnected(true);
-      showToast('Photo ajoutée à « Nos souvenirs » sur son bureau KDE.');
+      showToast('📸 Photo ajoutée à « Nos souvenirs » sur son bureau KDE.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Envoi de la photo impossible.', true);
     } finally {
@@ -100,23 +119,69 @@ export default function App() {
     }
   };
 
+  const handleApplyRemoteConfig = async (
+    action?: 'start_tunnel' | 'stop_tunnel' | 'regenerate_code'
+  ) => {
+    setBusy(true);
+    try {
+      const updated = await configureRemoteConnection({
+        mode: action === 'start_tunnel' ? 'tunnel' : remoteMode,
+        action,
+        pairingCode: pairingCode.trim(),
+        customPublicUrl: customPublicUrl.trim(),
+        hostedCompanionBaseUrl: hostedCompanionBaseUrl.trim(),
+        supabaseUrl: supabaseUrl.trim(),
+        supabaseAnonKey: supabaseAnonKey.trim(),
+      });
+      setDaemonState(updated);
+      if (updated.pairing?.code) setPairingCode(updated.pairing.code);
+      if (updated.pairing?.mode) setRemoteMode(updated.pairing.mode);
+      if (updated.pairing?.tunnelError && (action === 'start_tunnel' || remoteMode === 'tunnel')) {
+        showToast(updated.pairing.tunnelError, true);
+      } else {
+        showToast('✨ Configuration appliquée et QR Code de connexion mis à jour !');
+      }
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Configuration locale mise à jour pour le QR Code.',
+        false
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // URL finale encodée dans le QR Code
+  const finalQrUrl =
+    daemonState?.pairing?.companionUrl ||
+    `${window.location.origin}${window.location.pathname}?pair=${encodeURIComponent(pairingCode)}${
+      supabaseUrl && supabaseAnonKey
+        ? `&mode=supabase&sbUrl=${encodeURIComponent(supabaseUrl)}&sbKey=${encodeURIComponent(
+            supabaseAnonKey
+          )}`
+        : ''
+    }`;
+
   return (
     <div className="companion-page">
       {notice && (
-        <div className={`toast-banner ${notice.isError ? 'error' : ''}`}>
-          {notice.text}
-        </div>
+        <div className={`toast-banner ${notice.isError ? 'error' : ''}`}>{notice.text}</div>
       )}
 
       <main className="companion-grid">
-        {/* Colonne Mobile : Compositeur épuré fidèle à l'univers Toi & moi */}
+        {/* Colonne Mobile : Compositeur & Configuration d'accès à distance */}
         <section className="card-shell">
           <header className="shell-header">
             <div className="brand-row">
               <span className="heart-icon-box">♡</span>
               <div>
                 <h1 className="serif-brand">Toi &amp; moi</h1>
-                <p className="subtle-caption">Application compagnon · Bureau KDE</p>
+                <p className="subtle-caption">
+                  {daemonState?.pairing?.modeLabel ||
+                    (isSupabaseDirectMode()
+                      ? 'Connecté à distance (Cloud 24h/24)'
+                      : 'Application compagnon · Bureau KDE')}
+                </p>
               </div>
             </div>
             <span className={`status-pill ${connected ? 'online' : 'offline'}`}>
@@ -135,24 +200,31 @@ export default function App() {
             />
           </div>
 
-          <nav className="tab-switcher">
+          <nav className="tab-switcher" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
             <button
               type="button"
               className={`tab-btn ${activeTab === 'morning' ? 'active' : ''}`}
               onClick={() => setActiveTab('morning')}
             >
-              Le mot du matin
+              💌 Mot du matin
             </button>
             <button
               type="button"
               className={`tab-btn ${activeTab === 'souvenirs' ? 'active' : ''}`}
               onClick={() => setActiveTab('souvenirs')}
             >
-              Nos souvenirs
+              📸 Souvenirs
+            </button>
+            <button
+              type="button"
+              className={`tab-btn ${activeTab === 'remote' ? 'active' : ''}`}
+              onClick={() => setActiveTab('remote')}
+            >
+              🌐 À distance &amp; QR
             </button>
           </nav>
 
-          {activeTab === 'morning' ? (
+          {activeTab === 'morning' && (
             <form onSubmit={handleSubmitMessage} className="form-stack">
               <div>
                 <label className="field-label">Ton message pour son bureau</label>
@@ -209,7 +281,9 @@ export default function App() {
                 {busy ? 'Envoi en cours...' : 'Envoyer sur son bureau'}
               </button>
             </form>
-          ) : (
+          )}
+
+          {activeTab === 'souvenirs' && (
             <div className="form-stack">
               <div>
                 <label className="field-label">Légende de la photo</label>
@@ -233,7 +307,13 @@ export default function App() {
 
               <label className="primary-rose-btn file-btn">
                 {busy ? 'Transfert...' : 'Choisir une photo sur mon téléphone'}
-                <input type="file" accept="image/*" hidden onChange={handlePhotoChange} disabled={busy} />
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={handlePhotoChange}
+                  disabled={busy}
+                />
               </label>
 
               {daemonState && daemonState.photos.length > 0 && (
@@ -246,6 +326,188 @@ export default function App() {
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {activeTab === 'remote' && (
+            <div className="form-stack">
+              <p className="subtle-caption" style={{ lineHeight: 1.45 }}>
+                Chaque utilisateur configure son propre moyen d&apos;accès à distance (aucun serveur
+                payant imposé). Une fois configuré, le <strong>QR Code</strong> ci-dessous (et dans
+                le bouton KDE <em>« Relier nos appareils »</em>) permet à ta petite amie de se
+                connecter en 1 scan.
+              </p>
+
+              <div>
+                <label className="field-label">Moyen de connexion</label>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: 8,
+                    marginTop: 6,
+                  }}
+                >
+                  {(
+                    [
+                      { key: 'tunnel', label: '🌐 Tunnel HTTPS (1 clic)' },
+                      { key: 'supabase', label: '☁️ Cloud 24h/24 (Supabase)' },
+                      { key: 'custom', label: '🔗 URL / Tailscale / VPS' },
+                      { key: 'lan', label: '🏠 Wi-Fi Local' },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      className={`choice-btn ${remoteMode === item.key ? 'selected' : ''}`}
+                      onClick={() => setRemoteMode(item.key)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {remoteMode === 'tunnel' && (
+                <div className="schedule-box">
+                  <p className="subtle-caption" style={{ marginBottom: 10, lineHeight: 1.4 }}>
+                    Crée gratuitement une adresse publique{' '}
+                    <code>https://....trycloudflare.com</code> reliée à ton PC Nobara Linux via{' '}
+                    <code>cloudflared</code>. Ta petite amie peut t&apos;écrire depuis n&apos;importe
+                    où (4G/5G/autre ville).
+                  </p>
+                  <button
+                    type="button"
+                    className="primary-rose-btn"
+                    disabled={busy}
+                    onClick={() => handleApplyRemoteConfig('start_tunnel')}
+                  >
+                    {busy ? 'Démarrage du tunnel...' : '🚀 Activer le Tunnel HTTPS & Générer le QR'}
+                  </button>
+                </div>
+              )}
+
+              {remoteMode === 'supabase' && (
+                <div className="form-stack">
+                  <p className="subtle-caption" style={{ lineHeight: 1.4 }}>
+                    Utilise ton propre projet gratuit <strong>Supabase</strong> (exécute{' '}
+                    <code>supabase/schema.sql</code>). Ta petite amie peut t&apos;envoyer un mot
+                    même quand ton PC est éteint : le bureau KDE le récupère dès l&apos;allumage.
+                  </p>
+                  <div>
+                    <label className="field-label">Supabase Project URL</label>
+                    <input
+                      className="text-input"
+                      type="url"
+                      value={supabaseUrl}
+                      onChange={(e) => setSupabaseUrl(e.target.value)}
+                      placeholder="https://xyz.supabase.co"
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label">Supabase Anon Public Key</label>
+                    <input
+                      className="text-input"
+                      type="password"
+                      value={supabaseAnonKey}
+                      onChange={(e) => setSupabaseAnonKey(e.target.value)}
+                      placeholder="eyJhbGciOiJIUzI1NiIsInR5..."
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label">
+                      URL publique de la PWA (optionnel, ex: GitHub Pages / Vercel / Tunnel)
+                    </label>
+                    <input
+                      className="text-input"
+                      type="url"
+                      value={hostedCompanionBaseUrl}
+                      onChange={(e) => setHostedCompanionBaseUrl(e.target.value)}
+                      placeholder="https://ton-pseudo.github.io/babe-kde"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="primary-rose-btn"
+                    disabled={busy}
+                    onClick={() => handleApplyRemoteConfig()}
+                  >
+                    Enregistrer Cloud 24h/24 &amp; Générer le QR Code
+                  </button>
+                </div>
+              )}
+
+              {remoteMode === 'custom' && (
+                <div className="form-stack">
+                  <div>
+                    <label className="field-label">
+                      URL publique vers ton démon (Tailscale Funnel, Ngrok, VPS, domaine perso)
+                    </label>
+                    <input
+                      className="text-input"
+                      type="url"
+                      value={customPublicUrl}
+                      onChange={(e) => setCustomPublicUrl(e.target.value)}
+                      placeholder="https://mon-bureau.ts.net"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="primary-rose-btn"
+                    disabled={busy}
+                    onClick={() => handleApplyRemoteConfig()}
+                  >
+                    Appliquer l&apos;URL &amp; Générer le QR Code
+                  </button>
+                </div>
+              )}
+
+              {remoteMode === 'lan' && (
+                <button
+                  type="button"
+                  className="primary-rose-btn"
+                  disabled={busy}
+                  onClick={() => handleApplyRemoteConfig()}
+                >
+                  Activer le mode Wi-Fi Local &amp; Générer le QR Code
+                </button>
+              )}
+
+              {/* Aperçu du QR Code généré + Bouton copier le lien */}
+              <div
+                style={{
+                  background: '#FAF5F7',
+                  color: '#221A23',
+                  borderRadius: 20,
+                  padding: 16,
+                  textAlign: 'center',
+                  border: '3px solid #F2B8CC',
+                  marginTop: 6,
+                }}
+              >
+                <img
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
+                    finalQrUrl
+                  )}`}
+                  alt="QR Code de connexion"
+                  style={{ width: 170, height: 170, display: 'block', margin: '0 auto 8px' }}
+                />
+                <div style={{ fontSize: 11, fontWeight: 600, wordBreak: 'break-all' }}>
+                  {finalQrUrl}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="choice-btn selected"
+                style={{ width: '100%', padding: 11, textAlign: 'center' }}
+                onClick={() => {
+                  navigator.clipboard.writeText(finalQrUrl);
+                  showToast('📋 Lien copié ! Envoie-le à ta petite amie par message.');
+                }}
+              >
+                📋 Copier le lien d&apos;invitation à envoyer à ta petite amie
+              </button>
             </div>
           )}
         </section>

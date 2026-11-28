@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
 """
-Démon local léger "Toi & moi · Notre petit univers" (babe-kde-syncd)
-- Sert directement la Web App mobile compagnon sur http://0.0.0.0:8765 (QR code prêt à scanner sur Wi-Fi / Tailscale)
-- Expose l'API REST locale (/api/state, /api/messages, /api/photos, /photos/<id>)
-- Délivre automatiquement en arrière-plan les mots du matin programmés (ex: 07:30) avec notification KDE
-- Synchronise le dossier local ~/Images/Nos souvenirs avec ~/.local/share/babe-kde/state.json
+Démon local & distant configurable "Toi & moi · Notre petit univers" (babe-kde-syncd)
+- Zéro frais partagés : chaque utilisateur configure son propre mode de connexion directement
+  depuis le bouton KDE « Relier nos appareils » (ou en CLI) et obtient son QR Code instantané :
+    1. 'lan'       : Réseau local Wi-Fi (http://<ip-locale>:8765)
+    2. 'tunnel'    : Tunnel HTTPS public à distance gratuit (Cloudflare Quick Tunnel `cloudflared`
+                     ou URL Tailscale Funnel / Ngrok) pointant directement vers l'instance locale
+    3. 'supabase'  : Instance Cloud 24h/24 (chacun renseigne son propre Project URL + Anon Key
+                     Supabase gratuit, permettant d'écrire même quand le PC KDE est éteint)
+    4. 'custom'    : URL personnalisée (VPS, domaine personnel, reverse-proxy)
+- Sert la Web App mobile compagnon sur http://0.0.0.0:8765
+- Expose l'API REST (/api/state, /api/messages, /api/photos, /api/remote-config)
+- Délivre automatiquement les mots du matin programmés (ex: 07:30) avec notification KDE
 """
 
 from __future__ import annotations
@@ -16,10 +23,16 @@ import hashlib
 import json
 import mimetypes
 import os
+import re
+import secrets
+import shutil
 import socket
 import subprocess
 import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -50,6 +63,8 @@ FRENCH_MONTHS = [
     "décembre",
 ]
 
+TRYCLOUDFLARE_REGEX = re.compile(r"https://[a-zA-Z0-9\-]+\.trycloudflare\.com")
+
 
 def format_french_date(when: Optional[dt.datetime] = None) -> str:
     now = when or dt.datetime.now()
@@ -75,8 +90,213 @@ def detect_lan_ip() -> str:
     return "localhost"
 
 
+def detect_tailscale_ip_or_dns() -> Optional[str]:
+    if not shutil.which("tailscale"):
+        return None
+    try:
+        out = subprocess.check_output(["tailscale", "ip", "-4"], text=True, timeout=2).strip()
+        first = out.splitlines()[0].strip() if out else ""
+        if first:
+            return first
+    except Exception:
+        pass
+    return None
+
+
+class CloudflareQuickTunnelManager:
+    """Lance ou arrête un tunnel HTTPS public gratuit (trycloudflare.com) vers le port local 8765."""
+
+    def __init__(self, local_port: int = 8765) -> None:
+        self.local_port = local_port
+        self.process: Optional[subprocess.Popen[str]] = None
+        self.public_url: str = ""
+        self.status: str = "stopped"
+        self.last_error: str = ""
+        self._lock = threading.Lock()
+
+    def is_available(self) -> bool:
+        return shutil.which("cloudflared") is not None
+
+    def start(self, wait_seconds: float = 10.0) -> str:
+        with self._lock:
+            if self.process and self.process.poll() is None and self.public_url:
+                return self.public_url
+
+            self.stop_locked()
+            bin_path = shutil.which("cloudflared")
+            if not bin_path:
+                self.status = "missing_binary"
+                self.last_error = (
+                    "L'outil 'cloudflared' n'est pas installé. Ajoute le dépôt officiel Cloudflare "
+                    "(https://pkg.cloudflare.com) puis : sudo dnf install cloudflared"
+                )
+                return ""
+
+            self.status = "starting"
+            self.last_error = ""
+            self.public_url = ""
+
+            try:
+                self.process = subprocess.Popen(
+                    [
+                        bin_path,
+                        "tunnel",
+                        "--url",
+                        f"http://127.0.0.1:{self.local_port}",
+                        "--no-autoupdate",
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    bufsize=1,
+                )
+            except Exception as exc:
+                self.status = "error"
+                self.last_error = str(exc)
+                return ""
+
+            proc = self.process
+
+        found_event = threading.Event()
+
+        def _reader() -> None:
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                m = TRYCLOUDFLARE_REGEX.search(line)
+                if m:
+                    self.public_url = m.group(0).rstrip("/")
+                    self.status = "running"
+                    found_event.set()
+            if proc.poll() is not None and not self.public_url:
+                self.status = "error"
+                if not self.last_error:
+                    self.last_error = "Le tunnel cloudflared s'est arrêté avant de fournir une URL."
+                found_event.set()
+
+        t = threading.Thread(target=_reader, name="cloudflared-reader", daemon=True)
+        t.start()
+        found_event.wait(timeout=wait_seconds)
+        return self.public_url
+
+    def stop_locked(self) -> None:
+        if self.process and self.process.poll() is None:
+            try:
+                self.process.terminate()
+                self.process.wait(timeout=3)
+            except Exception:
+                try:
+                    self.process.kill()
+                except Exception:
+                    pass
+        self.process = None
+        self.public_url = ""
+        self.status = "stopped"
+
+    def stop(self) -> None:
+        with self._lock:
+            self.stop_locked()
+
+
+class SupabaseByoPoller:
+    """
+    Synchronise les messages et photos depuis l'instance Supabase personnelle de l'utilisateur
+    (Bring Your Own Cloud : zéro coût partagé, fonctionne même si le PC était éteint).
+    """
+
+    def __init__(self, manager: "BabeKdeStateManager") -> None:
+        self.manager = manager
+
+    def pull_remote_updates(self) -> int:
+        cfg = self.manager.remote_config
+        if cfg.get("mode") != "supabase":
+            return 0
+
+        sb_url = (cfg.get("supabaseUrl") or "").strip().rstrip("/")
+        sb_key = (cfg.get("supabaseAnonKey") or "").strip()
+        if not sb_url or not sb_key:
+            return 0
+
+        code = urllib.parse.quote(self.manager.pairing_code)
+        headers = {
+            "apikey": sb_key,
+            "Authorization": f"Bearer {sb_key}",
+            "Accept": "application/json",
+        }
+        imported = 0
+
+        # 1. Récupération des nouveaux messages du matin depuis la table `morning_messages`
+        try:
+            msg_endpoint = (
+                f"{sb_url}/rest/v1/morning_messages"
+                f"?pairing_code=eq.{code}&order=created_at.desc&limit=20"
+            )
+            req = urllib.request.Request(msg_endpoint, headers=headers, method="GET")
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                rows = json.loads(resp.read().decode("utf-8"))
+                if isinstance(rows, list):
+                    known_ids = {
+                        m.get("remoteId") or m.get("id")
+                        for m in (
+                            self.manager.state.get("messages", [])
+                            + self.manager.state.get("pendingScheduledMessages", [])
+                        )
+                    }
+                    for row in reversed(rows):
+                        rid = str(row.get("id") or "")
+                        body = (row.get("body") or "").strip()
+                        if not rid or not body or rid in known_ids:
+                            continue
+                        sched = (row.get("scheduled_time") or "").strip()
+                        deliver_now = not bool(sched) or bool(row.get("deliver_immediately", True))
+                        msg = self.manager.add_morning_message(
+                            body=body,
+                            sender_note=row.get("sender_note") or "Un message d'elle, rien que pour toi.",
+                            scheduled_time=sched or "07:30",
+                            deliver_immediately=deliver_now,
+                        )
+                        msg["remoteId"] = rid
+                        known_ids.add(rid)
+                        imported += 1
+                    if imported > 0:
+                        self.manager.save_state()
+        except Exception:
+            pass
+
+        # 2. Récupération des nouvelles photos depuis la table `album_photos`
+        try:
+            photo_endpoint = (
+                f"{sb_url}/rest/v1/album_photos"
+                f"?pairing_code=eq.{code}&order=created_at.desc&limit=20"
+            )
+            req = urllib.request.Request(photo_endpoint, headers=headers, method="GET")
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                rows = json.loads(resp.read().decode("utf-8"))
+                if isinstance(rows, list):
+                    known_photo_ids = {p.get("remoteId") or p.get("id") for p in self.manager.state.get("photos", [])}
+                    for row in reversed(rows):
+                        rid = str(row.get("id") or "")
+                        img_data = (row.get("image_url") or row.get("image_data_url") or "").strip()
+                        if not rid or not img_data or rid in known_photo_ids:
+                            continue
+                        if img_data.startswith("data:image/"):
+                            ph = self.manager.add_photo_from_companion(
+                                caption=row.get("caption") or "Notre petit coin à nous.",
+                                image_data_url=img_data,
+                                set_as_favorite=bool(row.get("is_favorite", False)),
+                            )
+                            ph["remoteId"] = rid
+                            known_photo_ids.add(rid)
+                            imported += 1
+                    if imported > 0:
+                        self.manager.save_state()
+        except Exception:
+            pass
+
+        return imported
+
+
 class BabeKdeStateManager:
-    """Gère l'état unifié lu par les Plasmoids KDE et alimenté par la Web App mobile + ~/Images/Nos souvenirs."""
+    """Gère l'état unifié lu par les Plasmoids KDE, la configuration d'accès à distance et le QR Code."""
 
     def __init__(
         self,
@@ -92,22 +312,183 @@ class BabeKdeStateManager:
         self.souvenirs_dir = Path(souvenirs_dir) if souvenirs_dir else (Path.home() / "Images" / "Nos souvenirs")
         self.www_dir = Path(www_dir) if www_dir else (self.data_dir / "www")
         self.state_file = self.data_dir / "state.json"
-        self.pairing_code = pairing_code
+        self.remote_config_file = self.data_dir / "remote_config.json"
         self.port = port
-
-        base_url = (companion_url or f"http://{detect_lan_ip()}:{self.port}").rstrip("/")
-        self.companion_url = base_url
         self._lock = threading.Lock()
+        # Mettre BABE_ALLOW_REMOTE_CONFIG=1 pour autoriser la configuration depuis le réseau (déconseillé)
+        self.remote_config_allowed_from_lan = os.environ.get("BABE_ALLOW_REMOTE_CONFIG") == "1"
 
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.souvenirs_dir.mkdir(parents=True, exist_ok=True)
 
+        self.tunnel = CloudflareQuickTunnelManager(local_port=self.port)
+        self.remote_config: Dict[str, Any] = self._load_or_init_remote_config(pairing_code, companion_url)
+        self.pairing_code = self.remote_config.get("pairingCode") or pairing_code
+
         self.state: Dict[str, Any] = self._load_or_init_state()
-        # Toujours garder l'URL d'appairage à jour avec l'IP actuelle du PC
-        self.state.setdefault("pairing", {})["code"] = self.pairing_code
-        self.state["pairing"]["companionUrl"] = f"{self.companion_url}/?pair={self.pairing_code}"
+        self.supabase_poller = SupabaseByoPoller(self)
+
+        # Si le mode "tunnel" était actif avec auto-start, on démarre le tunnel au lancement
+        if self.remote_config.get("mode") == "tunnel" and self.remote_config.get("autoStartTunnel", False):
+            self.tunnel.start(wait_seconds=8.0)
+
+        self._refresh_pairing_urls()
         self.scan_local_souvenirs_folder()
         self.save_state()
+
+    def _load_or_init_remote_config(
+        self,
+        default_pairing_code: str,
+        explicit_companion_url: Optional[str],
+    ) -> Dict[str, Any]:
+        default_cfg: Dict[str, Any] = {
+            "mode": "custom" if explicit_companion_url else "lan",  # 'lan' | 'tunnel' | 'supabase' | 'custom'
+            "pairingCode": default_pairing_code,
+            "customPublicUrl": (explicit_companion_url or "").rstrip("/"),
+            "hostedCompanionBaseUrl": "",
+            "supabaseUrl": "",
+            "supabaseAnonKey": "",
+            "autoStartTunnel": False,
+        }
+        if self.remote_config_file.exists():
+            try:
+                loaded = json.loads(self.remote_config_file.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    default_cfg.update(loaded)
+            except Exception:
+                pass
+        if explicit_companion_url:
+            default_cfg["customPublicUrl"] = explicit_companion_url.rstrip("/")
+        return default_cfg
+
+    def save_remote_config(self) -> None:
+        tmp = self.remote_config_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.remote_config, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(self.remote_config_file)
+
+    def _compute_companion_qr_url(self) -> str:
+        """
+        Construit l'URL finale encodée dans le QR Code selon le mode choisi par l'utilisateur :
+        - 'lan'      -> http://<ip-locale>:8765/?pair=<CODE>
+        - 'tunnel'   -> https://<id>.trycloudflare.com/?pair=<CODE> (ou Tailscale / URL tunnel)
+        - 'custom'   -> <customPublicUrl>/?pair=<CODE>
+        - 'supabase' -> <hostedCompanionBaseUrl ou tunnel ou LAN>/?pair=<CODE>&sbUrl=...&sbKey=...
+        """
+        mode = self.remote_config.get("mode", "lan")
+        code = urllib.parse.quote(self.pairing_code)
+        lan_base = f"http://{detect_lan_ip()}:{self.port}"
+        ts_ip = detect_tailscale_ip_or_dns()
+        ts_base = f"http://{ts_ip}:{self.port}" if ts_ip else ""
+
+        if mode == "tunnel":
+            base = self.tunnel.public_url or self.remote_config.get("customPublicUrl") or ts_base or lan_base
+            base = base.rstrip("/")
+            return f"{base}/?pair={code}"
+
+        if mode == "custom":
+            base = (self.remote_config.get("customPublicUrl") or ts_base or lan_base).rstrip("/")
+            return f"{base}/?pair={code}"
+
+        if mode == "supabase":
+            hosted = (
+                self.remote_config.get("hostedCompanionBaseUrl")
+                or self.tunnel.public_url
+                or self.remote_config.get("customPublicUrl")
+                or lan_base
+            ).rstrip("/")
+            sb_url = urllib.parse.quote((self.remote_config.get("supabaseUrl") or "").strip().rstrip("/"), safe="")
+            sb_key = urllib.parse.quote((self.remote_config.get("supabaseAnonKey") or "").strip(), safe="")
+            if sb_url and sb_key:
+                return f"{hosted}/?pair={code}&mode=supabase&sbUrl={sb_url}&sbKey={sb_key}"
+            return f"{hosted}/?pair={code}"
+
+        # Mode 'lan' par défaut
+        base = (self.remote_config.get("customPublicUrl") or lan_base).rstrip("/")
+        return f"{base}/?pair={code}"
+
+    def _refresh_pairing_urls(self) -> None:
+        lan_base = f"http://{detect_lan_ip()}:{self.port}"
+        ts_ip = detect_tailscale_ip_or_dns()
+        qr_url = self._compute_companion_qr_url()
+        self.companion_url = qr_url.split("/?")[0]
+
+        mode = self.remote_config.get("mode", "lan")
+        mode_labels = {
+            "lan": "Wi-Fi Local / Réseau domestique",
+            "tunnel": "Tunnel HTTPS à distance (Cloudflare / Tailscale)",
+            "supabase": "Cloud Personnel 24h/24 (Supabase BYO)",
+            "custom": "Instance / Domaine personnalisé",
+        }
+
+        pairing = self.state.setdefault("pairing", {})
+        pairing["code"] = self.pairing_code
+        pairing["companionUrl"] = qr_url
+        pairing["mode"] = mode
+        pairing["modeLabel"] = mode_labels.get(mode, mode)
+        pairing["lanUrl"] = f"{lan_base}/?pair={self.pairing_code}"
+        pairing["tailscaleUrl"] = f"http://{ts_ip}:{self.port}/?pair={self.pairing_code}" if ts_ip else ""
+        pairing["tunnelUrl"] = (
+            f"{self.tunnel.public_url}/?pair={self.pairing_code}" if self.tunnel.public_url else ""
+        )
+        pairing["tunnelStatus"] = self.tunnel.status
+        pairing["tunnelError"] = self.tunnel.last_error
+        pairing["cloudflaredAvailable"] = self.tunnel.is_available()
+        pairing["customPublicUrl"] = self.remote_config.get("customPublicUrl", "")
+        pairing["hostedCompanionBaseUrl"] = self.remote_config.get("hostedCompanionBaseUrl", "")
+        pairing["supabaseUrl"] = self.remote_config.get("supabaseUrl", "")
+        pairing["supabaseConfigured"] = bool(
+            self.remote_config.get("supabaseUrl") and self.remote_config.get("supabaseAnonKey")
+        )
+
+    def configure_remote_instance(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Met à jour la méthode de connexion choisie par l'utilisateur et régénère l'URL du QR Code.
+        Supporte aussi les actions :
+          - action='start_tunnel' / 'stop_tunnel'
+          - action='regenerate_code'
+        """
+        action = payload.get("action", "")
+
+        if action == "regenerate_code":
+            suffix = secrets.randbelow(9000) + 1000
+            self.pairing_code = f"TOI-MOI-{suffix}"
+            self.remote_config["pairingCode"] = self.pairing_code
+
+        if "pairingCode" in payload and str(payload["pairingCode"]).strip():
+            self.pairing_code = str(payload["pairingCode"]).strip().upper()
+            self.remote_config["pairingCode"] = self.pairing_code
+
+        if "mode" in payload and payload["mode"] in ("lan", "tunnel", "supabase", "custom"):
+            self.remote_config["mode"] = payload["mode"]
+
+        if "customPublicUrl" in payload:
+            self.remote_config["customPublicUrl"] = str(payload["customPublicUrl"]).strip().rstrip("/")
+
+        if "hostedCompanionBaseUrl" in payload:
+            self.remote_config["hostedCompanionBaseUrl"] = str(payload["hostedCompanionBaseUrl"]).strip().rstrip("/")
+
+        if "supabaseUrl" in payload:
+            self.remote_config["supabaseUrl"] = str(payload["supabaseUrl"]).strip().rstrip("/")
+
+        if "supabaseAnonKey" in payload:
+            val = str(payload["supabaseAnonKey"]).strip()
+            if val and not val.startswith("••"):
+                self.remote_config["supabaseAnonKey"] = val
+
+        if action == "start_tunnel" or (
+            self.remote_config.get("mode") == "tunnel" and payload.get("startTunnel", False)
+        ):
+            self.remote_config["mode"] = "tunnel"
+            self.remote_config["autoStartTunnel"] = True
+            self.tunnel.start(wait_seconds=10.0)
+        elif action == "stop_tunnel":
+            self.remote_config["autoStartTunnel"] = False
+            self.tunnel.stop()
+
+        self.save_remote_config()
+        self._refresh_pairing_urls()
+        self.save_state()
+        return self.state["pairing"]
 
     def _default_state(self) -> Dict[str, Any]:
         default_msg = {
@@ -126,13 +507,14 @@ class BabeKdeStateManager:
             "isDelivered": True,
         }
         return {
-            "version": "2.0.0",
+            "version": "2.1.0",
             "updatedAt": dt.datetime.now().isoformat(),
             "pairing": {
                 "code": self.pairing_code,
-                "companionUrl": f"{self.companion_url}/?pair={self.pairing_code}",
+                "companionUrl": f"http://localhost:{self.port}/?pair={self.pairing_code}",
                 "isPaired": True,
                 "partnerName": "Mon amour",
+                "mode": self.remote_config.get("mode", "lan"),
             },
             "latestMessage": default_msg,
             "messages": [default_msg],
@@ -148,7 +530,8 @@ class BabeKdeStateManager:
                 if isinstance(loaded, dict):
                     loaded.pop("googlePhotos", None)
                     loaded["photos"] = [
-                        p for p in loaded.get("photos", [])
+                        p
+                        for p in loaded.get("photos", [])
                         if p.get("source") != "gphotos" and Path(p.get("localPath", "")).exists()
                     ]
                     return loaded
@@ -158,6 +541,7 @@ class BabeKdeStateManager:
 
     def save_state(self) -> None:
         with self._lock:
+            self._refresh_pairing_urls()
             self.state["updatedAt"] = dt.datetime.now().isoformat()
             tmp_file = self.state_file.with_suffix(".tmp")
             tmp_file.write_text(json.dumps(self.state, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -175,8 +559,9 @@ class BabeKdeStateManager:
             pass
 
     def verify_code(self, candidate: Optional[str]) -> bool:
-        if not candidate:
-            return True
+        # Le code couple est obligatoire : l'instance peut être exposée publiquement (tunnel / URL perso)
+        if not candidate or not candidate.strip():
+            return False
         return candidate.strip().upper() == self.pairing_code.strip().upper()
 
     def add_morning_message(
@@ -209,7 +594,6 @@ class BabeKdeStateManager:
             self.save_state()
             self.send_desktop_notification("Le mot de ce matin", clean_body)
         else:
-            # Si programmé pour une heure future (ou demain matin si l'heure est déjà passée aujourd'hui)
             deliver_after_date = now.date()
             if now.strftime("%H:%M") >= time_str:
                 deliver_after_date = now.date() + dt.timedelta(days=1)
@@ -271,7 +655,6 @@ class BabeKdeStateManager:
         header, b64_data = image_data_url.split(",", 1)
         ext = "png" if "png" in header else ("webp" if "webp" in header else "jpg")
 
-        # Enregistré directement dans ~/Images/Nos souvenirs pour être aussi accessible dans Dolphin !
         file_path = self.souvenirs_dir / f"{photo_id}.{ext}"
         file_path.write_bytes(base64.b64decode(b64_data))
         local_path = str(file_path.resolve()).replace("\\", "/")
@@ -329,6 +712,7 @@ class BabeKdeStateManager:
 
     def public_state_payload(self) -> Dict[str, Any]:
         """Retourne l'état enrichi d'URLs d'images HTTP locales pour l'aperçu mobile."""
+        self._refresh_pairing_urls()
         payload = json.loads(json.dumps(self.state))
         for p in payload.get("photos", []):
             p["imageUrl"] = f"/api/photo-file/{p['id']}"
@@ -337,8 +721,9 @@ class BabeKdeStateManager:
 
 def start_background_scheduler(manager: BabeKdeStateManager, stop_event: threading.Event) -> threading.Thread:
     def _loop() -> None:
-        while not stop_event.wait(15.0):
+        while not stop_event.wait(12.0):
             try:
+                manager.supabase_poller.pull_remote_updates()
                 manager.check_due_scheduled_messages()
                 manager.scan_local_souvenirs_folder()
             except Exception:
@@ -371,6 +756,18 @@ def create_http_handler(manager: BabeKdeStateManager):
             self.end_headers()
             self.wfile.write(data)
 
+        def _is_direct_local_request(self) -> bool:
+            """
+            Vrai uniquement pour une requête émise sur le PC lui-même (Plasmoid KDE, CLI).
+            Les requêtes relayées par un tunnel (cloudflared, ngrok, tailscale funnel) arrivent
+            aussi depuis 127.0.0.1 mais portent des en-têtes de transfert : elles sont refusées.
+            """
+            host = self.client_address[0] if self.client_address else ""
+            if host not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+                return False
+            forwarded_headers = ("X-Forwarded-For", "Cf-Connecting-Ip", "Forwarded", "X-Real-Ip")
+            return not any(self.headers.get(h) for h in forwarded_headers)
+
         def do_OPTIONS(self) -> None:
             self._send_json({"ok": True})
 
@@ -379,9 +776,26 @@ def create_http_handler(manager: BabeKdeStateManager):
             route = parsed.path
 
             if route == "/api/state":
+                manager.supabase_poller.pull_remote_updates()
                 manager.check_due_scheduled_messages()
                 manager.scan_local_souvenirs_folder()
                 self._send_json(manager.public_state_payload())
+                return
+
+            if route == "/api/remote-config":
+                manager._refresh_pairing_urls()
+                self._send_json(
+                    {
+                        "ok": True,
+                        "pairing": manager.state.get("pairing", {}),
+                        "remoteConfig": {
+                            **manager.remote_config,
+                            "supabaseAnonKey": (
+                                "••••••••" if manager.remote_config.get("supabaseAnonKey") else ""
+                            ),
+                        },
+                    }
+                )
                 return
 
             if route.startswith("/api/photo-file/"):
@@ -395,7 +809,6 @@ def create_http_handler(manager: BabeKdeStateManager):
                 self._send_json({"ok": False, "error": "Photo introuvable"}, status=404)
                 return
 
-            # Sert la Web App mobile compagnon compilée dans ~/.local/share/babe-kde/www
             if manager.www_dir.is_dir():
                 rel = route.lstrip("/") or "index.html"
                 candidate = (manager.www_dir / rel).resolve()
@@ -407,7 +820,13 @@ def create_http_handler(manager: BabeKdeStateManager):
                     self._serve_static_file(index_html)
                     return
 
-            self._send_json({"service": "babe-kde-syncd", "status": "running", "companionUrl": manager.companion_url})
+            self._send_json(
+                {
+                    "service": "babe-kde-syncd",
+                    "status": "running",
+                    "companionUrl": manager.state["pairing"]["companionUrl"],
+                }
+            )
 
         def do_POST(self) -> None:
             try:
@@ -418,11 +837,34 @@ def create_http_handler(manager: BabeKdeStateManager):
                 self._send_json({"ok": False, "error": "Requête JSON invalide"}, status=400)
                 return
 
+            parsed = urlparse(self.path)
+
+            # Configuration de l'instance à distance et génération du QR Code (appelé depuis KDE ou l'interface)
+            if parsed.path == "/api/remote-config":
+                if not manager.remote_config_allowed_from_lan and not self._is_direct_local_request():
+                    self._send_json(
+                        {
+                            "ok": False,
+                            "error": "La configuration à distance se fait uniquement depuis le PC KDE "
+                            "(bouton « Relier nos appareils » ou scripts/configure-remote.sh).",
+                        },
+                        status=403,
+                    )
+                    return
+                pairing_info = manager.configure_remote_instance(data)
+                self._send_json(
+                    {
+                        "ok": True,
+                        "pairing": pairing_info,
+                        "state": manager.public_state_payload(),
+                    }
+                )
+                return
+
             if not manager.verify_code(data.get("pairingCode")):
                 self._send_json({"ok": False, "error": "Code couple invalide"}, status=403)
                 return
 
-            parsed = urlparse(self.path)
             if parsed.path == "/api/messages":
                 try:
                     msg = manager.add_morning_message(
@@ -454,10 +896,15 @@ def create_http_handler(manager: BabeKdeStateManager):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Démon local KDE Plasma 6 — Toi & moi")
+    parser = argparse.ArgumentParser(description="Démon local & distant KDE Plasma 6 — Toi & moi")
     parser.add_argument("--port", type=int, default=8765, help="Port HTTP local (API + App Compagnon)")
     parser.add_argument("--pairing-code", type=str, default=os.environ.get("BABE_PAIRING_CODE", "TOI-MOI-2711"))
     parser.add_argument("--companion-url", type=str, default=os.environ.get("BABE_COMPANION_URL", ""))
+    parser.add_argument(
+        "--start-tunnel",
+        action="store_true",
+        help="Démarre immédiatement un tunnel public HTTPS gratuit (cloudflared) et génère le QR Code distant",
+    )
     args = parser.parse_args()
 
     manager = BabeKdeStateManager(
@@ -466,11 +913,15 @@ def main() -> None:
         port=args.port,
     )
 
+    if args.start_tunnel:
+        manager.configure_remote_instance({"mode": "tunnel", "action": "start_tunnel"})
+
     stop_event = threading.Event()
     start_background_scheduler(manager, stop_event)
 
     server = ThreadingHTTPServer(("0.0.0.0", args.port), create_http_handler(manager))
-    print(f"[babe-kde-syncd] Actif sur {manager.state['pairing']['companionUrl']}")
+    print(f"[babe-kde-syncd] Mode      : {manager.state['pairing'].get('modeLabel')}")
+    print(f"[babe-kde-syncd] QR URL    : {manager.state['pairing']['companionUrl']}")
     print(f"[babe-kde-syncd] État KDE  : {manager.state_file}")
     print(f"[babe-kde-syncd] Souvenirs : {manager.souvenirs_dir}")
 
@@ -478,6 +929,7 @@ def main() -> None:
         server.serve_forever()
     except KeyboardInterrupt:
         stop_event.set()
+        manager.tunnel.stop()
         server.server_close()
 
 

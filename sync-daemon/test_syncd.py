@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests unitaires pour babe-kde-syncd (messages immédiats/programmés, souvenirs locaux, vérification code couple)."""
+"""Tests unitaires pour babe-kde-syncd (messages immédiats/programmés, souvenirs locaux, modes distants & QR Code)."""
 
 import base64
 import tempfile
@@ -79,6 +79,78 @@ class TestBabeKdeSyncDaemon(unittest.TestCase):
         extra.write_bytes(base64.b64decode(TINY_PNG.split(",", 1)[1]))
         added = self.manager.scan_local_souvenirs_folder()
         self.assertEqual(added, 1)
+
+    def test_user_configurable_remote_modes_and_qr_url_generation(self) -> None:
+        # 1. Mode Custom / Tunnel URL configuré par l'utilisateur
+        pairing = self.manager.configure_remote_instance(
+            {
+                "mode": "custom",
+                "pairingCode": "AMOUR-9999",
+                "customPublicUrl": "https://notre-bureau.trycloudflare.com",
+            }
+        )
+        self.assertEqual(pairing["code"], "AMOUR-9999")
+        self.assertEqual(
+            pairing["companionUrl"],
+            "https://notre-bureau.trycloudflare.com/?pair=AMOUR-9999",
+        )
+
+        # 2. Mode Cloud 24h/24 Personnel (Supabase BYO)
+        pairing_sb = self.manager.configure_remote_instance(
+            {
+                "mode": "supabase",
+                "pairingCode": "AMOUR-9999",
+                "hostedCompanionBaseUrl": "https://christyl753.github.io/babe-kde",
+                "supabaseUrl": "https://demo-project.supabase.co",
+                "supabaseAnonKey": "eyJDemoAnonKey123",
+            }
+        )
+        self.assertTrue(pairing_sb["supabaseConfigured"])
+        self.assertIn("https://christyl753.github.io/babe-kde/?pair=AMOUR-9999", pairing_sb["companionUrl"])
+        self.assertIn("mode=supabase", pairing_sb["companionUrl"])
+        self.assertIn("sbUrl=https%3A%2F%2Fdemo-project.supabase.co", pairing_sb["companionUrl"])
+
+    def test_http_security_code_required_and_remote_config_local_only(self) -> None:
+        import json
+        import threading
+        import urllib.error
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+
+        from babe_kde_syncd import create_http_handler
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), create_http_handler(self.manager))
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+
+        def post(path: str, payload: dict, headers: dict | None = None) -> int:
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}{path}",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json", **(headers or {})},
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    return resp.status
+            except urllib.error.HTTPError as exc:
+                return exc.code
+
+        try:
+            # Message sans code couple -> refusé
+            self.assertEqual(post("/api/messages", {"body": "Coucou"}), 403)
+            # Message avec le bon code -> accepté
+            self.assertEqual(post("/api/messages", {"body": "Coucou", "pairingCode": "TOI-MOI-2711"}), 200)
+            # Configuration relayée par un tunnel (en-tête de transfert) -> refusée
+            self.assertEqual(
+                post("/api/remote-config", {"mode": "lan"}, {"Cf-Connecting-Ip": "203.0.113.7"}),
+                403,
+            )
+            # Configuration depuis le PC lui-même (Plasmoid KDE / CLI) -> acceptée
+            self.assertEqual(post("/api/remote-config", {"mode": "lan"}), 200)
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

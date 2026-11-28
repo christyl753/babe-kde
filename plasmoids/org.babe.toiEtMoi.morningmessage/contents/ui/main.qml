@@ -47,6 +47,11 @@ PlasmoidItem {
 
     property string pairingCode: "TOI-MOI-2711"
     property string companionAppUrl: "http://localhost:8765/?pair=TOI-MOI-2711"
+    property string pairingMode: "lan"
+    property string tunnelStatus: "stopped"
+    property string customPublicUrl: ""
+    property string hostedCompanionBaseUrl: ""
+    property string supabaseUrl: ""
 
     P5Support.DataSource {
         id: stateReader
@@ -70,6 +75,11 @@ PlasmoidItem {
                     if (parsed.pairing) {
                         morningRoot.pairingCode = parsed.pairing.code || morningRoot.pairingCode;
                         morningRoot.companionAppUrl = parsed.pairing.companionUrl || morningRoot.companionAppUrl;
+                        morningRoot.pairingMode = parsed.pairing.mode || "lan";
+                        morningRoot.tunnelStatus = parsed.pairing.tunnelStatus || "stopped";
+                        morningRoot.customPublicUrl = parsed.pairing.customPublicUrl || "";
+                        morningRoot.hostedCompanionBaseUrl = parsed.pairing.hostedCompanionBaseUrl || "";
+                        morningRoot.supabaseUrl = parsed.pairing.supabaseUrl || "";
                     }
                 } catch (e) {}
             }
@@ -105,6 +115,12 @@ PlasmoidItem {
         id: pairingDialog
         pairingCode: morningRoot.pairingCode
         companionUrl: morningRoot.companionAppUrl
+        currentMode: morningRoot.pairingMode
+        tunnelStatus: morningRoot.tunnelStatus
+        customPublicUrl: morningRoot.customPublicUrl
+        hostedCompanionBaseUrl: morningRoot.hostedCompanionBaseUrl
+        supabaseUrl: morningRoot.supabaseUrl
+        onConfigUpdated: morningRoot.loadMorningState()
     }
 
     fullRepresentation: Item {

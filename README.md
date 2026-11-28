@@ -45,3 +45,33 @@ Le script installe les polices, le thème SVG, les 6 plasmoids, compile l'applic
 ```bash
 ./scripts/uninstall-kde.sh
 ```
+
+
+---
+
+## 🌐 Écrire les messages à distance (instance configurable par chaque utilisateur)
+
+Aucun serveur n'est imposé ni payé par l'auteur du projet : **chaque personne qui clone le dépôt choisit son propre moyen de connexion**. Une fois la configuration faite, le **QR code** (et le lien à copier) est généré automatiquement dans le bouton **« Relier nos appareils »** du widget *Le mot de ce matin*.
+
+| Mode | Fonctionne PC éteint ? | Ce qu'il faut |
+| --- | :---: | --- |
+| 🏠 **Wi-Fi local** | ❌ | Rien (même réseau) |
+| 🌐 **Tunnel HTTPS (1 clic)** | ❌ | `cloudflared` (gratuit, sans compte) — génère une URL `https://….trycloudflare.com` |
+| ☁️ **Cloud 24h/24 (Supabase perso)** | ✅ | Un projet Supabase gratuit **à toi** + exécuter [`supabase/schema.sql`](supabase/schema.sql) |
+| 🔗 **URL personnalisée** | selon l'hébergement | Tailscale Funnel, Ngrok, VPS ou domaine perso |
+
+### Configurer
+
+- **Depuis le bureau KDE** : widget *Le mot de ce matin* → **Relier nos appareils** → choisir le mode → le QR code se met à jour.
+- **Depuis le terminal** :
+  ```bash
+  ./scripts/configure-remote.sh
+  ```
+  (affiche aussi le QR code dans le terminal si `qrencode` est installé)
+- **Démarrer directement en mode tunnel** : `python3 ~/.local/share/babe-kde/bin/babe_kde_syncd.py --start-tunnel`
+
+### Sécurité
+
+- Le **code couple est obligatoire** pour envoyer un message ou une photo (régénérable via « ↻ Nouveau code »).
+- La **configuration** (`/api/remote-config`) n'est acceptée **que depuis le PC lui-même** : les requêtes relayées par un tunnel sont refusées.
+- En mode Supabase, la clé *anon* est incluse dans le lien d'invitation : ne partage ce lien qu'avec ta partenaire.
