@@ -25,6 +25,39 @@ QQC2.Popup {
     property string statusBanner: ""
     property bool isBusy: false
     property bool showHelp: false
+    property int helpSlideIndex: 0
+    readonly property var helpSlides: [
+        {
+            kicker: "ÉTAPE 1 / 3 · CHOISIR LE MODE",
+            title: "Relier votre bureau KDE au téléphone",
+            image: Qt.resolvedUrl("../assets/guide-01-modes.svg"),
+            rows: [
+                { badge: "01", title: "Wi-Fi Local (0 config)", desc: "Même box Wi-Fi : cliquez sur Wi-Fi Local et scannez le QR." },
+                { badge: "02", title: "Tailscale HTTPS (Recommandé à distance)", desc: "Lancez ./scripts/setup-tailscale-babe.sh pour une URL HTTPS fixe partout en 4G/5G." },
+                { badge: "03", title: "Tunnel HTTPS ou Cloud 24h", desc: "Cloudflare en 1 clic (PC allumé) ou Supabase perso (même PC éteint)." }
+            ]
+        },
+        {
+            kicker: "ÉTAPE 2 / 3 · QR CODE & SÉCURITÉ",
+            title: "Scanner ou envoyer le lien d'invitation",
+            image: Qt.resolvedUrl("../assets/guide-02-qr.svg"),
+            rows: [
+                { badge: "QR", title: "QR Code généré automatiquement", desc: "Contient l'adresse de votre PC et le Code secret couple." },
+                { badge: "📋", title: "Bouton Copier le lien", desc: "Envoyez le lien par WhatsApp/SMS si elle n'est pas devant l'écran." },
+                { badge: "🔒", title: "Code haute entropie + Anti brute-force", desc: "Régénérable à tout moment via « ↻ Nouveau code »." }
+            ]
+        },
+        {
+            kicker: "ÉTAPE 3 / 3 · SUR SON TÉLÉPHONE",
+            title: "Installer l'app & personnaliser son icône",
+            image: Qt.resolvedUrl("../assets/guide-03-mobile.svg"),
+            rows: [
+                { badge: "APK", title: "App Android Toi & moi (ou PWA)", desc: "Collez le lien d'invitation dans l'onglet Connexion : tout se remplit seul." },
+                { badge: "♡", title: "Icône personnalisée sur l'écran d'accueil", desc: "Choisissez Cœur Rose, Lune Dorée, Étoile Lavande ou Infini Menthe." },
+                { badge: "💌", title: "Mots du matin & Photos J2 · Elle", desc: "Ses mots et souvenirs apparaissent en direct sur votre bureau Nobara KDE." }
+            ]
+        }
+    ]
 
     signal configUpdated()
 
@@ -152,64 +185,198 @@ QQC2.Popup {
         }
 
         // =====================================================================
-        // SECTION AIDE : Guide pas-à-pas pour configurer chaque mode
+        // SECTION AIDE : Slides illustrés & rangées guidées (Desktop -> Téléphone)
         // =====================================================================
         Rectangle {
             visible: qrPopup.showHelp
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: 16
+            radius: 18
             color: "#231D28"
             border.color: "#3C3042"
             border.width: 1
 
-            QQC2.ScrollView {
+            readonly property var activeSlide: qrPopup.helpSlides[qrPopup.helpSlideIndex]
+
+            ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 18
-                clip: true
+                spacing: 12
 
-                ColumnLayout {
-                    width: parent.width - 12
-                    spacing: 14
-
-                    Text {
-                        text: "Guide rapide : comment relier vos appareils ?"
-                        font.family: qrPopup.serifFont
-                        font.pixelSize: 20
-                        color: "#FAF5F7"
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        font.family: "Inter"
-                        font.pixelSize: 12
-                        lineHeight: 1.45
-                        color: "#D9C8D1"
-                        text: "1. Wi-Fi Local (le plus simple, 0 config)\n"
-                            + "• Connecte ton PC et son téléphone sur la même box Wi-Fi.\n"
-                            + "• Clique sur « Wi-Fi Local », puis scanne directement le QR code avec l'appareil photo du téléphone.\n\n"
-                            + "2. Tunnel HTTPS (à distance en 4G/5G, en 1 clic)\n"
-                            + "• Pour recevoir ses mots depuis une autre ville quand ton PC est allumé.\n"
-                            + "• Si besoin, installe cloudflared (sudo dnf install cloudflared) ou laisse le bouton le lancer automatiquement.\n"
-                            + "• Clique sur « Activer le Tunnel & Générer QR » puis envoie-lui le lien copié.\n\n"
-                            + "3. Cloud Supabase (24h/24, même PC éteint)\n"
-                            + "• Crée un projet gratuit sur supabase.com et exécute le fichier supabase/schema.sql dans SQL Editor.\n"
-                            + "• Colle l'URL du projet (https://xxx.supabase.co) et la clé publique anon dans l'onglet « Cloud Supabase ».\n"
-                            + "• Ses messages arriveront automatiquement dès que tu allumes ton PC.\n\n"
-                            + "4. URL / Tailscale (réseau privé VPN)\n"
-                            + "• Si vous utilisez Tailscale, entre simplement http://<IP-Tailscale-PC>:8765.\n\n"
-                            + "Sécurité : le Code secret couple est exigé pour lire ou envoyer des messages et photos. Tu peux le régénérer à tout moment via « Nouveau code »."
-                    }
+                // En-tête du slide + indicateurs de progression
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
 
                     Rectangle {
-                        Layout.preferredWidth: 200
-                        Layout.preferredHeight: 36
+                        height: 24
+                        width: kickerTxt.implicitWidth + 18
+                        radius: 12
+                        color: "#33273B"
+                        Text {
+                            id: kickerTxt
+                            anchors.centerIn: parent
+                            text: parent.parent.parent.parent.activeSlide.kicker
+                            font.family: "Inter"
+                            font.pixelSize: 10
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 1.1
+                            color: "#F2B8CC"
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Row {
+                        spacing: 6
+                        Repeater {
+                            model: qrPopup.helpSlides.length
+                            Rectangle {
+                                width: qrPopup.helpSlideIndex === index ? 22 : 8
+                                height: 8
+                                radius: 4
+                                color: qrPopup.helpSlideIndex === index ? "#F2B8CC" : "#4A3B52"
+                                Behavior on width { NumberAnimation { duration: 160 } }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: qrPopup.helpSlideIndex = index
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Titre éditorial du slide
+                Text {
+                    Layout.fillWidth: true
+                    text: parent.parent.activeSlide.title
+                    font.family: qrPopup.serifFont
+                    font.pixelSize: 21
+                    color: "#FAF5F7"
+                    elide: Text.ElideRight
+                }
+
+                // Visuel illustré du slide (SVG dédié)
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 132
+                    radius: 16
+                    color: "#1B1522"
+                    border.color: "#3A2E42"
+                    border.width: 1
+
+                    Image {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        source: parent.parent.parent.activeSlide.image
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                    }
+                }
+
+                // Rangées d'étapes guidées ("rangées")
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 8
+
+                    Repeater {
+                        model: parent.parent.parent.activeSlide.rows
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 54
+                            radius: 13
+                            color: "#1B1621"
+                            border.color: "#382C3F"
+                            border.width: 1
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                spacing: 12
+
+                                Rectangle {
+                                    width: 34
+                                    height: 34
+                                    radius: 10
+                                    color: "#F2B8CC"
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.badge
+                                        font.family: "Inter"
+                                        font.pixelSize: 12
+                                        font.weight: Font.Bold
+                                        color: "#231A22"
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.title
+                                        font.family: "Inter"
+                                        font.pixelSize: 12
+                                        font.weight: Font.DemiBold
+                                        color: "#FAF5F7"
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.desc
+                                        font.family: "Inter"
+                                        font.pixelSize: 11
+                                        color: "#BBAAB4"
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Navigation des slides : Précédent / Suivant / Configurer
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Rectangle {
+                        height: 36
+                        width: 112
+                        radius: 10
+                        color: "#2F2536"
+                        opacity: qrPopup.helpSlideIndex > 0 ? 1.0 : 0.45
+                        Text {
+                            anchors.centerIn: parent
+                            text: "← Précédent"
+                            font.family: "Inter"
+                            font.pixelSize: 12
+                            color: "#FAF5F7"
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            enabled: qrPopup.helpSlideIndex > 0
+                            onClicked: qrPopup.helpSlideIndex = Math.max(0, qrPopup.helpSlideIndex - 1)
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Rectangle {
+                        height: 36
+                        width: 175
                         radius: 10
                         color: "#F2B8CC"
                         Text {
                             anchors.centerIn: parent
-                            text: "J'ai compris, configurer"
+                            text: qrPopup.helpSlideIndex < qrPopup.helpSlides.length - 1
+                                ? "Étape suivante →"
+                                : "Configurer maintenant"
                             font.family: "Inter"
                             font.pixelSize: 12
                             font.weight: Font.DemiBold
@@ -218,7 +385,13 @@ QQC2.Popup {
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: qrPopup.showHelp = false
+                            onClicked: {
+                                if (qrPopup.helpSlideIndex < qrPopup.helpSlides.length - 1) {
+                                    qrPopup.helpSlideIndex += 1;
+                                } else {
+                                    qrPopup.showHelp = false;
+                                }
+                            }
                         }
                     }
                 }
