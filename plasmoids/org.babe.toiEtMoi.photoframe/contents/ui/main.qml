@@ -33,14 +33,49 @@ PlasmoidItem {
         : (Qt.fontFamilies().indexOf("C059") !== -1 ? "C059" : "Noto Serif")
 
     property var albumPhotos: []
+    property string ownerFilter: "all" // "all" | "p1" (Moi) | "p2" (Elle)
     property int currentIndex: 0
+
+    // Palette dynamique mise à jour en temps réel depuis les photos du fond d'écran
+    property color palCardBg: "#2B2130"
+    property color palCardBorder: "#59D9ACBF"
+    property color palPillBg: "#3D2D42"
+    property color palAccent: "#EAB5CA"
+    property color palAccentHover: "#F4C5D8"
+    property color palAccentText: "#241928"
+    property color palTextSecondary: "#D7BECB"
+
+    function filteredPhotos() {
+        if (ownerFilter === "all") return albumPhotos;
+        var res = [];
+        for (var i = 0; i < albumPhotos.length; i++) {
+            var o = albumPhotos[i].owner || "p2";
+            if (o === ownerFilter) res.push(albumPhotos[i]);
+        }
+        return res;
+    }
 
     P5Support.DataSource {
         id: executable
         engine: "executable"
         connectedSources: []
         onNewData: function(source, data) {
-            if (source.indexOf("BABE_READ_PHOTOS") !== -1) {
+            if (source.indexOf("BABE_PALETTE") !== -1) {
+                var rawP = (data["stdout"] || "").trim();
+                if (rawP.length > 0) {
+                    try {
+                        var pal = JSON.parse(rawP);
+                        if (pal.cardBgAlt) photoRoot.palCardBg = pal.cardBgAlt;
+                        if (pal.cardBorder) photoRoot.palCardBorder = pal.cardBorder;
+                        if (pal.pillBg) photoRoot.palPillBg = pal.pillBg;
+                        if (pal.accent) photoRoot.palAccent = pal.accent;
+                        if (pal.accentHover) photoRoot.palAccentHover = pal.accentHover;
+                        if (pal.accentText) photoRoot.palAccentText = pal.accentText;
+                        if (pal.textSecondary) photoRoot.palTextSecondary = pal.textSecondary;
+                    } catch (e) {}
+                }
+                disconnectSource(source);
+            } else if (source.indexOf("BABE_READ_PHOTOS") !== -1) {
                 var raw = (data["stdout"] || "").trim();
                 if (raw.length > 0) {
                     try {
@@ -63,30 +98,37 @@ PlasmoidItem {
     }
 
     function currentPhoto() {
-        if (albumPhotos && albumPhotos.length > 0 && currentIndex >= 0 && currentIndex < albumPhotos.length) {
-            return albumPhotos[currentIndex];
+        var list = filteredPhotos();
+        if (list && list.length > 0 && currentIndex >= 0 && currentIndex < list.length) {
+            return list[currentIndex];
+        }
+        if (list && list.length > 0) {
+            return list[0];
         }
         return null;
     }
 
     function nextPhoto() {
-        if (albumPhotos.length > 1) {
-            currentIndex = (currentIndex + 1) % albumPhotos.length;
+        var list = filteredPhotos();
+        if (list.length > 1) {
+            currentIndex = (currentIndex + 1) % list.length;
         }
     }
 
     function prevPhoto() {
-        if (albumPhotos.length > 1) {
-            currentIndex = (currentIndex - 1 + albumPhotos.length) % albumPhotos.length;
+        var list = filteredPhotos();
+        if (list.length > 1) {
+            currentIndex = (currentIndex - 1 + list.length) % list.length;
         }
     }
 
     function loadAlbumState() {
         executable.exec("cat \"${XDG_DATA_HOME:-$HOME/.local/share}/babe-kde/state.json\" 2>/dev/null # BABE_READ_PHOTOS");
+        executable.exec("cat \"${XDG_DATA_HOME:-$HOME/.local/share}/babe-kde/theme-palette.json\" 2>/dev/null # BABE_PALETTE");
     }
 
     Timer {
-        interval: 4500
+        interval: 1500
         running: true
         repeat: true
         triggeredOnStart: true
@@ -113,7 +155,8 @@ PlasmoidItem {
                 args.push("'" + selectedFiles[i].toString().replace(/'/g, "'\\''") + "'");
             }
             if (args.length > 0) {
-                executable.exec("python3 \"" + scriptPath + "\" " + args.join(" "));
+                var targetOwner = photoRoot.ownerFilter === "p1" ? "p1" : "p2";
+                executable.exec("python3 \"" + scriptPath + "\" " + targetOwner + " " + args.join(" "));
                 photoRoot.currentIndex = 0;
             }
         }
@@ -132,10 +175,13 @@ PlasmoidItem {
         Rectangle {
             anchors.fill: parent
             radius: Math.round(24 * photoRoot.uiScale)
-            color: "#302535"
-            border.color: "#59D9ACBF"
+            color: photoRoot.palCardBg
+            border.color: photoRoot.palCardBorder
             border.width: 1
             clip: true
+
+            Behavior on color { ColorAnimation { duration: 350 } }
+            Behavior on border.color { ColorAnimation { duration: 350 } }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -145,13 +191,58 @@ PlasmoidItem {
                 anchors.bottomMargin: Math.round(16 * photoRoot.uiScale)
                 spacing: Math.round(12 * photoRoot.uiScale)
 
-                Text {
-                    text: "LES PHOTOS QUI COMPTENT"
-                    font.family: "Inter"
-                    font.pixelSize: Math.max(9, Math.round(10 * photoRoot.uiScale))
-                    font.letterSpacing: 1.4
-                    font.weight: Font.DemiBold
-                    color: "#E8C1D1"
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Text {
+                        text: "LES PHOTOS QUI COMPTENT"
+                        font.family: "Inter"
+                        font.pixelSize: Math.max(9, Math.round(10 * photoRoot.uiScale))
+                        font.letterSpacing: 1.4
+                        font.weight: Font.DemiBold
+                        color: photoRoot.palAccent
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    // Sélecteur discret Tous / Moi (J1) / Elle (J2)
+                    Repeater {
+                        model: [
+                            { key: "all", label: "Tous", isP1: false },
+                            { key: "p1", label: "Moi", isP1: true },
+                            { key: "p2", label: "Elle", isP1: false }
+                        ]
+
+                        Rectangle {
+                            readonly property bool active: photoRoot.ownerFilter === modelData.key
+                            height: Math.max(18, Math.round(20 * photoRoot.uiScale))
+                            width: pfLbl.implicitWidth + 12
+                            radius: 6
+                            color: active ? (modelData.isP1 ? "#C5B4E3" : photoRoot.palAccent) : photoRoot.palPillBg
+
+                            Behavior on color { ColorAnimation { duration: 250 } }
+
+                            Text {
+                                id: pfLbl
+                                anchors.centerIn: parent
+                                text: modelData.label
+                                font.family: "Inter"
+                                font.pixelSize: Math.max(8, Math.round(9 * photoRoot.uiScale))
+                                font.weight: active ? Font.DemiBold : Font.Normal
+                                color: active ? photoRoot.palAccentText : "#D6C4CE"
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    photoRoot.ownerFilter = modelData.key;
+                                    photoRoot.currentIndex = 0;
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Aperçu rectangulaire arrondi 16px (Illustration officielle Figma OU vos photos)
@@ -215,9 +306,13 @@ PlasmoidItem {
                         Text {
                             id: badgeLbl
                             anchors.centerIn: parent
-                            text: slideImage.status === Image.Ready
-                                ? ("Souvenir " + (photoRoot.currentIndex + 1) + "/" + photoRoot.albumPhotos.length)
-                                : "Fond illustré"
+                            text: {
+                                if (slideImage.status !== Image.Ready) return "Fond illustré";
+                                var cp = photoRoot.currentPhoto();
+                                var who = (cp && cp.owner === "p1") ? "J1 · Moi" : "J2 · Elle";
+                                var total = photoRoot.filteredPhotos().length;
+                                return who + " · " + (photoRoot.currentIndex + 1) + "/" + total;
+                            }
                             font.family: "Inter"
                             font.pixelSize: Math.max(9, Math.round(10 * photoRoot.uiScale))
                             font.weight: Font.Medium
@@ -255,14 +350,14 @@ PlasmoidItem {
                     Layout.fillWidth: true
                 }
 
-                // Bouton rose pleine largeur : "Choisir les photos affichées"
+                // Bouton accentué pleine largeur : "Choisir les photos affichées"
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.max(32, Math.round(38 * photoRoot.uiScale))
                     radius: Math.round(10 * photoRoot.uiScale)
-                    color: chooseBtnArea.containsMouse ? "#F4C5D8" : "#EAB5CA"
+                    color: chooseBtnArea.containsMouse ? photoRoot.palAccentHover : photoRoot.palAccent
 
-                    Behavior on color { ColorAnimation { duration: 130 } }
+                    Behavior on color { ColorAnimation { duration: 250 } }
 
                     Text {
                         anchors.centerIn: parent
@@ -270,7 +365,7 @@ PlasmoidItem {
                         font.family: "Inter"
                         font.pixelSize: Math.max(10, Math.round(12 * photoRoot.uiScale))
                         font.weight: Font.Medium
-                        color: "#3F2937"
+                        color: photoRoot.palAccentText
                     }
 
                     MouseArea {
@@ -278,7 +373,11 @@ PlasmoidItem {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: addPhotoDialog.open()
+                        onClicked: {
+                            var scriptPath = Qt.resolvedUrl("../scripts/save_photo.py").toString().replace("file://", "");
+                            var targetOwner = photoRoot.ownerFilter === "p1" ? "p1" : "p2";
+                            executable.exec("python3 \"" + scriptPath + "\" pick " + targetOwner);
+                        }
                     }
                 }
 

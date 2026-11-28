@@ -58,7 +58,9 @@ for (var i = 0; i < allDesktops.length; i++) {
         var cardsBottomY = snap16(H - 104);
         var cardsTotalH = Math.max(320, cardsBottomY - cardsTopY);
 
-        var leftW = snap16(W * 0.542);
+        var leftW = snap16(W * 0.30);
+        var morningH = Math.max(256, snap16(cardsTotalH * 0.50));
+        var morningY = cardsBottomY - morningH;
         var rightW = snap16(W * 0.256);
         var rightX = snap16(rightEdge - rightW);
 
@@ -74,8 +76,8 @@ for (var i = 0; i < allDesktops.length; i++) {
         headerWidget.writeConfig("leftKicker", "TOI & MOI  /  NOTRE ESPACE");
         headerWidget.writeConfig("onlyOnFirstDesktop", true);
 
-        // 2. Messages du Matin & Appairage ("Le mot de ce matin" + "Un rendez-vous chaque matin")
-        var morningWidget = d.addWidget("org.babe.toiEtMoi.morningmessage", leftX, cardsTopY, leftW, cardsTotalH);
+        // 2. Messages du Matin compact en bas à gauche (laisse le fond d'écran respirer)
+        var morningWidget = d.addWidget("org.babe.toiEtMoi.morningmessage", leftX, morningY, leftW, morningH);
         morningWidget.currentConfigGroup = ["Configuration", "General"];
         morningWidget.writeConfig("partnerLabel", "Un message d'elle, rien que pour toi.");
         morningWidget.writeConfig("onlyOnFirstDesktop", true);
@@ -96,7 +98,7 @@ for (var i = 0; i < allDesktops.length; i++) {
 
         var geomSpec = [
             "Applet-" + headerWidget.id + ":" + leftX + "," + headerY + "," + headerW + "," + headerH + ",0",
-            "Applet-" + morningWidget.id + ":" + leftX + "," + cardsTopY + "," + leftW + "," + cardsTotalH + ",0",
+            "Applet-" + morningWidget.id + ":" + leftX + "," + morningY + "," + leftW + "," + morningH + ",0",
             "Applet-" + photoWidget.id + ":" + rightX + "," + cardsTopY + "," + rightW + "," + photoH + ",0",
             "Applet-" + musicWidget.id + ":" + rightX + "," + musicY + "," + rightW + "," + musicH + ",0"
         ].join(";") + ";";

@@ -16,6 +16,9 @@ PlasmoidItem {
 
     property string favoritePhotoUrl: Plasmoid.configuration.favoritePhotoPath || ""
     property string lastSyncedFavId: ""
+    property color palAccent: "#F2B8CC"
+    property color palAccentHover: "#F8C9D9"
+    property color palAccentText: "#221A23"
 
     P5Support.DataSource {
         id: stateReader
@@ -26,7 +29,11 @@ PlasmoidItem {
             if (raw.length > 0) {
                 try {
                     var parsed = JSON.parse(raw);
-                    if (parsed.favoritePhoto && parsed.favoritePhoto.localPath) {
+                    if (source.indexOf("BABE_PALETTE") !== -1) {
+                        if (parsed.accent) root.palAccent = parsed.accent;
+                        if (parsed.accentHover) root.palAccentHover = parsed.accentHover;
+                        if (parsed.accentText) root.palAccentText = parsed.accentText;
+                    } else if (parsed.favoritePhoto && parsed.favoritePhoto.localPath) {
                         var incomingId = parsed.favoritePhoto.id || parsed.favoritePhoto.localPath;
                         if (!root.favoritePhotoUrl || incomingId !== root.lastSyncedFavId) {
                             root.lastSyncedFavId = incomingId;
@@ -41,18 +48,19 @@ PlasmoidItem {
     }
 
     function reloadSharedState() {
-        stateReader.connectSource("cat \"${XDG_DATA_HOME:-$HOME/.local/share}/babe-kde/state.json\" 2>/dev/null");
+        stateReader.connectSource("cat \"${XDG_DATA_HOME:-$HOME/.local/share}/babe-kde/state.json\" 2>/dev/null # BABE_STATE");
+        stateReader.connectSource("cat \"${XDG_DATA_HOME:-$HOME/.local/share}/babe-kde/theme-palette.json\" 2>/dev/null # BABE_PALETTE");
     }
 
     Timer {
-        interval: 5000
+        interval: 2000
         running: true
         repeat: true
         triggeredOnStart: true
         onTriggered: root.reloadSharedState()
     }
 
-    // Bouton icône cœur rose poudré dans le dock inférieur (Maquettes 02 & 03)
+    // Bouton icône cœur dans le dock inférieur (harmonisé en temps réel)
     compactRepresentation: Item {
         Layout.minimumWidth: 38
         Layout.minimumHeight: 38
@@ -67,12 +75,12 @@ PlasmoidItem {
             width: 34
             height: 34
             radius: 10
-            color: mouseArea.containsMouse || root.expanded ? "#F8C9D9" : "#F2B8CC"
-            border.color: "#FFE3ED"
+            color: mouseArea.containsMouse || root.expanded ? root.palAccentHover : root.palAccent
+            border.color: "#80FFFFFF"
             border.width: 1
 
             Behavior on color {
-                ColorAnimation { duration: 140 }
+                ColorAnimation { duration: 280 }
             }
 
             VectorIcon {
@@ -80,7 +88,7 @@ PlasmoidItem {
                 width: 17
                 height: 17
                 name: "heart"
-                color: "#221A23"
+                color: root.palAccentText
                 strokeWidth: 2.0
             }
         }

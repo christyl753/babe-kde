@@ -58,7 +58,9 @@ def compute_maquette_geometries(W: int, H: int) -> Dict[str, Tuple[int, int, int
     cards_bottom_y = snap16(H - 104)
     cards_total_h = max(320, cards_bottom_y - cards_top_y)
 
-    left_w = snap16(W * 0.542)
+    left_w = snap16(W * 0.30)
+    morning_h = max(256, snap16(cards_total_h * 0.50))
+    morning_y = cards_bottom_y - morning_h
     right_w = snap16(W * 0.256)
     right_x = snap16(right_edge - right_w)
 
@@ -69,7 +71,7 @@ def compute_maquette_geometries(W: int, H: int) -> Dict[str, Tuple[int, int, int
 
     return {
         "org.babe.toiEtMoi.header": (left_x, header_y, header_w, header_h),
-        "org.babe.toiEtMoi.morningmessage": (left_x, cards_top_y, left_w, cards_total_h),
+        "org.babe.toiEtMoi.morningmessage": (left_x, morning_y, left_w, morning_h),
         "org.babe.toiEtMoi.photoframe": (right_x, cards_top_y, right_w, photo_h),
         "org.babe.toiEtMoi.music": (right_x, music_y, right_w, music_h),
     }

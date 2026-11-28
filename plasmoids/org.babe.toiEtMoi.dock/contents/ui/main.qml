@@ -46,13 +46,31 @@ PlasmoidItem {
     property string musicCmd: "gtk-launch org.kde.elisa || elisa"
     property string musicMatch: "elisa"
 
+    // Palette dynamique mise à jour en temps réel depuis les photos du fond d'écran
+    property color palCardBg: "#221B26"
+    property color palPillBg: "#362939"
+    property color palPillHover: "#443448"
+    property color palBorder: "#4F3D52"
+    property color palAccent: "#F2B8CC"
+
     P5Support.DataSource {
         id: executable
         engine: "executable"
         connectedSources: []
         onNewData: function(source, data) {
             var out = (data["stdout"] || "").trim();
-            if (source.indexOf("BABE_DOCK_APPS") !== -1) {
+            if (source.indexOf("BABE_PALETTE") !== -1) {
+                if (out.length > 0) {
+                    try {
+                        var pal = JSON.parse(out);
+                        if (pal.cardBg) dockRoot.palCardBg = pal.cardBg;
+                        if (pal.pillBg) dockRoot.palPillBg = pal.pillBg;
+                        if (pal.pillHover) dockRoot.palPillHover = pal.pillHover;
+                        if (pal.cardBorder) dockRoot.palBorder = pal.cardBorder;
+                        if (pal.accent) dockRoot.palAccent = pal.accent;
+                    } catch (e) {}
+                }
+            } else if (source.indexOf("BABE_DOCK_APPS") !== -1) {
                 var parts = out.split("|");
                 if (parts[0] === "brave-stable") {
                     dockRoot.browserCmd = "gtk-launch brave-browser || gtk-launch com.brave.Browser || brave-browser-stable";
@@ -71,6 +89,14 @@ PlasmoidItem {
         function exec(cmd) {
             connectSource(cmd);
         }
+    }
+
+    Timer {
+        interval: 1800
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: executable.exec("cat \"${XDG_DATA_HOME:-$HOME/.local/share}/babe-kde/theme-palette.json\" 2>/dev/null # BABE_PALETTE")
     }
 
     Component.onCompleted: {
@@ -209,7 +235,7 @@ PlasmoidItem {
                             width: 10
                             height: 2
                             radius: 1
-                            color: "#F2B8CC"
+                            color: dockRoot.palAccent
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 3
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -255,12 +281,13 @@ PlasmoidItem {
                     Rectangle {
                         anchors.fill: parent
                         radius: 10
-                        color: model.IsActive ? "#3B2D40" : (taskHover.containsMouse ? "#2B222F" : "#221B26")
-                        border.color: model.IsActive ? "#F2B8CC" : "#342938"
+                        color: model.IsActive ? dockRoot.palPillBg : (taskHover.containsMouse ? dockRoot.palPillHover : dockRoot.palCardBg)
+                        border.color: model.IsActive ? dockRoot.palAccent : dockRoot.palBorder
                         border.width: 1
                         opacity: model.IsMinimized ? 0.52 : 1.0
 
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on color { ColorAnimation { duration: 220 } }
+                        Behavior on border.color { ColorAnimation { duration: 220 } }
 
                         Kirigami.Icon {
                             anchors.centerIn: parent
@@ -273,7 +300,7 @@ PlasmoidItem {
                             width: model.IsActive ? 14 : 6
                             height: 2
                             radius: 1
-                            color: model.IsActive ? "#F2B8CC" : "#A898A1"
+                            color: model.IsActive ? dockRoot.palAccent : "#A898A1"
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 3
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -330,11 +357,12 @@ PlasmoidItem {
                     height: 34
                     width: pillContent.implicitWidth + 24
                     radius: 10
-                    color: isActive ? "#362939" : (deskHover.hovered ? "#261F29" : "transparent")
-                    border.color: isActive ? "#4F3D52" : (deskHover.hovered ? "#382C3C" : "transparent")
+                    color: isActive ? dockRoot.palPillBg : (deskHover.hovered ? dockRoot.palCardBg : "transparent")
+                    border.color: isActive ? dockRoot.palBorder : (deskHover.hovered ? dockRoot.palBorder : "transparent")
                     border.width: 1
 
-                    Behavior on color { ColorAnimation { duration: 130 } }
+                    Behavior on color { ColorAnimation { duration: 220 } }
+                    Behavior on border.color { ColorAnimation { duration: 220 } }
 
                     HoverHandler {
                         id: deskHover

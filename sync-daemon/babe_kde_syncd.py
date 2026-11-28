@@ -664,6 +664,7 @@ class BabeKdeStateManager:
             "localPath": local_path,
             "caption": caption.strip() or "Notre petit coin à nous.",
             "source": "app",
+            "owner": "p2",
             "dateLabel": format_french_date(now),
             "isFavorite": set_as_favorite,
         }
