@@ -98,8 +98,8 @@ Passe une belle journée.</textarea>
       <button class="btn-sec" onclick="saveRemoteConfig()">Enregistrer &amp; Générer le QR Code</button>
 
       <div class="qr-box">
-        <img id="qr-img" alt="QR Code de connexion" src="" />
-        <div id="qr-url" style="font-size:11px;word-break:break-all;font-weight:600"></div>
+        <div style="font-size:11px;color:#6e5563;margin-bottom:6px">Lien d'invitation privé (QR Code natif affiché sur le bureau KDE)</div>
+        <div id="qr-url" style="font-size:12px;word-break:break-all;font-weight:600"></div>
       </div>
       <button class="btn-sec" onclick="copyInviteLink()">📋 Copier le lien pour ma petite amie</button>
     </div>
@@ -144,7 +144,6 @@ Passe une belle journée.</textarea>
 
     function renderQr(url) {
       document.getElementById('qr-url').textContent = url;
-      document.getElementById('qr-img').src = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' + encodeURIComponent(url);
     }
 
     async function loadRemoteConfig() {

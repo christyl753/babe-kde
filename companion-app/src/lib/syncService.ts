@@ -92,8 +92,12 @@ export function isSupabaseDirectMode(): boolean {
   return getSupabaseCreds() !== null;
 }
 
-export async function fetchDaemonState(): Promise<DaemonStateResponse> {
-  const res = await fetch(`${apiBase()}/api/state`);
+export async function fetchDaemonState(pairingCode?: string): Promise<DaemonStateResponse> {
+  const code = (pairingCode || localStorage.getItem('babe_kde_pair_code') || '').trim();
+  const query = code ? `?pair=${encodeURIComponent(code)}` : '';
+  const res = await fetch(`${apiBase()}/api/state${query}`, {
+    headers: code ? { 'X-Pairing-Code': code } : undefined,
+  });
   if (!res.ok) {
     throw new Error(`Statut HTTP ${res.status}`);
   }

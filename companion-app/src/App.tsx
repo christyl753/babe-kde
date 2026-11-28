@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   compressImageFile,
   configureRemoteConnection,
@@ -39,6 +40,7 @@ export default function App() {
 
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
 
   const showToast = (text: string, isError = false) => {
     setNotice({ text, isError });
@@ -47,7 +49,7 @@ export default function App() {
 
   const refreshState = async () => {
     try {
-      const st = await fetchDaemonState();
+      const st = await fetchDaemonState(pairingCode);
       setDaemonState(st);
       setConnected(true);
       if (st.pairing) {
@@ -151,7 +153,7 @@ export default function App() {
     }
   };
 
-  // URL finale encodée dans le QR Code
+  // URL finale encodée dans le QR Code (généré 100% localement dans le navigateur, sans service tiers)
   const finalQrUrl =
     daemonState?.pairing?.companionUrl ||
     `${window.location.origin}${window.location.pathname}?pair=${encodeURIComponent(pairingCode)}${
@@ -161,6 +163,24 @@ export default function App() {
           )}`
         : ''
     }`;
+
+  useEffect(() => {
+    let active = true;
+    QRCode.toDataURL(finalQrUrl, {
+      width: 220,
+      margin: 1,
+      color: { dark: '#221A23', light: '#FAF5F7' },
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [finalQrUrl]);
 
   return (
     <div className="companion-page">
@@ -473,7 +493,7 @@ export default function App() {
                 </button>
               )}
 
-              {/* Aperçu du QR Code généré + Bouton copier le lien */}
+              {/* Aperçu du QR Code généré localement (aucune donnée envoyée à un service tiers) */}
               <div
                 style={{
                   background: '#FAF5F7',
@@ -485,13 +505,13 @@ export default function App() {
                   marginTop: 6,
                 }}
               >
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
-                    finalQrUrl
-                  )}`}
-                  alt="QR Code de connexion"
-                  style={{ width: 170, height: 170, display: 'block', margin: '0 auto 8px' }}
-                />
+                {qrDataUrl && (
+                  <img
+                    src={qrDataUrl}
+                    alt="QR Code de connexion"
+                    style={{ width: 170, height: 170, display: 'block', margin: '0 auto 8px' }}
+                  />
+                )}
                 <div style={{ fontSize: 11, fontWeight: 600, wordBreak: 'break-all' }}>
                   {finalQrUrl}
                 </div>

@@ -136,11 +136,27 @@ class TestBabeKdeSyncDaemon(unittest.TestCase):
             except urllib.error.HTTPError as exc:
                 return exc.code
 
+        def get(path: str, headers: dict | None = None) -> int:
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}{path}",
+                headers=headers or {},
+                method="GET",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    return resp.status
+            except urllib.error.HTTPError as exc:
+                return exc.code
+
         try:
             # Message sans code couple -> refusé
             self.assertEqual(post("/api/messages", {"body": "Coucou"}), 403)
             # Message avec le bon code -> accepté
             self.assertEqual(post("/api/messages", {"body": "Coucou", "pairingCode": "TOI-MOI-2711"}), 200)
+            # Lecture de l'état via un tunnel sans code couple -> refusée
+            self.assertEqual(get("/api/state", {"Cf-Connecting-Ip": "203.0.113.7"}), 403)
+            # Lecture de l'état via un tunnel avec le bon code -> acceptée
+            self.assertEqual(get("/api/state?pair=TOI-MOI-2711", {"Cf-Connecting-Ip": "203.0.113.7"}), 200)
             # Configuration relayée par un tunnel (en-tête de transfert) -> refusée
             self.assertEqual(
                 post("/api/remote-config", {"mode": "lan"}, {"Cf-Connecting-Ip": "203.0.113.7"}),

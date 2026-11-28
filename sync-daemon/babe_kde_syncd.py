@@ -711,11 +711,12 @@ class BabeKdeStateManager:
         return added
 
     def public_state_payload(self) -> Dict[str, Any]:
-        """Retourne l'état enrichi d'URLs d'images HTTP locales pour l'aperçu mobile."""
+        """Retourne l'état enrichi d'URLs d'images HTTP locales authentifiées par code couple."""
         self._refresh_pairing_urls()
         payload = json.loads(json.dumps(self.state))
+        code_q = urllib.parse.quote(self.pairing_code)
         for p in payload.get("photos", []):
-            p["imageUrl"] = f"/api/photo-file/{p['id']}"
+            p["imageUrl"] = f"/api/photo-file/{p['id']}?pair={code_q}"
         return payload
 
 
@@ -743,7 +744,7 @@ def create_http_handler(manager: BabeKdeStateManager):
             self.send_header("Content-Length", str(len(raw)))
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Pairing-Code")
             self.end_headers()
             self.wfile.write(raw)
 
@@ -768,6 +769,12 @@ def create_http_handler(manager: BabeKdeStateManager):
             forwarded_headers = ("X-Forwarded-For", "Cf-Connecting-Ip", "Forwarded", "X-Real-Ip")
             return not any(self.headers.get(h) for h in forwarded_headers)
 
+        def _request_pairing_code(self, parsed) -> str:
+            qs = urllib.parse.parse_qs(parsed.query)
+            from_query = (qs.get("pair") or qs.get("code") or [""])[0]
+            from_header = self.headers.get("X-Pairing-Code") or ""
+            return (from_header or from_query).strip()
+
         def do_OPTIONS(self) -> None:
             self._send_json({"ok": True})
 
@@ -776,6 +783,9 @@ def create_http_handler(manager: BabeKdeStateManager):
             route = parsed.path
 
             if route == "/api/state":
+                if not self._is_direct_local_request() and not manager.verify_code(self._request_pairing_code(parsed)):
+                    self._send_json({"ok": False, "error": "Code couple requis pour lire l'état."}, status=403)
+                    return
                 manager.supabase_poller.pull_remote_updates()
                 manager.check_due_scheduled_messages()
                 manager.scan_local_souvenirs_folder()
@@ -783,6 +793,9 @@ def create_http_handler(manager: BabeKdeStateManager):
                 return
 
             if route == "/api/remote-config":
+                if not manager.remote_config_allowed_from_lan and not self._is_direct_local_request():
+                    self._send_json({"ok": False, "error": "Accès réservé au PC KDE local."}, status=403)
+                    return
                 manager._refresh_pairing_urls()
                 self._send_json(
                     {
@@ -799,6 +812,9 @@ def create_http_handler(manager: BabeKdeStateManager):
                 return
 
             if route.startswith("/api/photo-file/"):
+                if not self._is_direct_local_request() and not manager.verify_code(self._request_pairing_code(parsed)):
+                    self._send_json({"ok": False, "error": "Code couple requis pour accéder aux photos."}, status=403)
+                    return
                 pid = route.split("/api/photo-file/", 1)[1]
                 for p in manager.state.get("photos", []):
                     if p.get("id") == pid:
