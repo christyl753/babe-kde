@@ -330,20 +330,14 @@ fun BabeCompanionScreen() {
                                     }
                                     scope.launch {
                                         isBusy = true
-                                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                                        val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-                                        if (bytes == null || bytes.isEmpty()) {
-                                            statusBanner = "Impossible de lire la photo sélectionnée."
-                                        } else {
-                                            val cfg = ConnectionConfig(serverUrl, pairingCode)
-                                            val res = api.uploadPhoto(cfg, bytes, mime, photoCaption, setAsFavorite)
-                                            res.onSuccess {
-                                                statusBanner = "Photo envoyée sur son bureau KDE ♡"
-                                                pickedPhotoUri = null
-                                                photoCaption = ""
-                                            }.onFailure {
-                                                statusBanner = "Erreur : ${it.message}"
-                                            }
+                                        val cfg = ConnectionConfig(serverUrl, pairingCode)
+                                        val res = api.uploadPhotoFromUri(context, cfg, uri, photoCaption, setAsFavorite)
+                                        res.onSuccess {
+                                            statusBanner = "Photo envoyée sur son bureau KDE ♡"
+                                            pickedPhotoUri = null
+                                            photoCaption = ""
+                                        }.onFailure {
+                                            statusBanner = "Erreur : ${it.message}"
                                         }
                                         isBusy = false
                                     }
@@ -389,7 +383,7 @@ fun BabeCompanionScreen() {
                                     }
                                 },
                                 label = { Text("URL du PC ou lien d'invitation") },
-                                placeholder = { Text("https://mon-pc.exemple.com ou http://192.168.x.x:8765") },
+                                placeholder = { Text("https://mon-pc.tailXXXX.ts.net ou https://xxx.trycloudflare.com") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = textFieldColors()

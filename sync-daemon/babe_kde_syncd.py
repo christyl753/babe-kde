@@ -119,36 +119,53 @@ def format_french_date(when: Optional[dt.datetime] = None) -> str:
     return f"{FRENCH_DAYS[now.weekday()]} {now.day} {FRENCH_MONTHS[now.month - 1]}"
 
 
-def detect_lan_ip() -> str:
+_NET_CACHE: Dict[str, Any] = {"lan_ip": None, "lan_ts": 0.0, "ts_ip": None, "ts_ts": 0.0}
+_NET_CACHE_TTL_SEC = 60.0
+
+
+def detect_lan_ip(force_refresh: bool = False) -> str:
+    now = time.monotonic()
+    if not force_refresh and _NET_CACHE["lan_ip"] and (now - _NET_CACHE["lan_ts"]) < _NET_CACHE_TTL_SEC:
+        return str(_NET_CACHE["lan_ip"])
+    ip_found = "localhost"
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(("10.255.255.255", 1))
             ip = s.getsockname()[0]
             if ip and not ip.startswith("127."):
-                return ip
+                ip_found = ip
     except Exception:
         pass
-    try:
-        out = subprocess.check_output(["hostname", "-I"], text=True, timeout=2).strip()
-        for tok in out.split():
-            if "." in tok and not tok.startswith("127."):
-                return tok
-    except Exception:
-        pass
-    return "localhost"
+    if ip_found == "localhost":
+        try:
+            out = subprocess.check_output(["hostname", "-I"], text=True, timeout=2).strip()
+            for tok in out.split():
+                if "." in tok and not tok.startswith("127."):
+                    ip_found = tok
+                    break
+        except Exception:
+            pass
+    _NET_CACHE["lan_ip"] = ip_found
+    _NET_CACHE["lan_ts"] = now
+    return ip_found
 
 
-def detect_tailscale_ip_or_dns() -> Optional[str]:
-    if not shutil.which("tailscale"):
-        return None
-    try:
-        out = subprocess.check_output(["tailscale", "ip", "-4"], text=True, timeout=2).strip()
-        first = out.splitlines()[0].strip() if out else ""
-        if first:
-            return first
-    except Exception:
-        pass
-    return None
+def detect_tailscale_ip_or_dns(force_refresh: bool = False) -> Optional[str]:
+    now = time.monotonic()
+    if not force_refresh and (now - _NET_CACHE["ts_ts"]) < _NET_CACHE_TTL_SEC:
+        return _NET_CACHE["ts_ip"]
+    ts_found: Optional[str] = None
+    if shutil.which("tailscale"):
+        try:
+            out = subprocess.check_output(["tailscale", "ip", "-4"], text=True, timeout=2).strip()
+            first = out.splitlines()[0].strip() if out else ""
+            if first:
+                ts_found = first
+        except Exception:
+            pass
+    _NET_CACHE["ts_ip"] = ts_found
+    _NET_CACHE["ts_ts"] = now
+    return ts_found
 
 
 class CloudflareQuickTunnelManager:
@@ -772,9 +789,10 @@ class BabeKdeStateManager:
 
     def public_state_payload(self) -> Dict[str, Any]:
         """Retourne l'état enrichi d'URLs d'images HTTP locales authentifiées par code couple."""
-        self._refresh_pairing_urls()
-        payload = json.loads(json.dumps(self.state))
-        code_q = urllib.parse.quote(self.pairing_code)
+        with self._lock:
+            self._refresh_pairing_urls()
+            payload = json.loads(json.dumps(self.state))
+            code_q = urllib.parse.quote(self.pairing_code)
         for p in payload.get("photos", []):
             p["imageUrl"] = f"/api/photo-file/{p['id']}?pair={code_q}"
         return payload
@@ -818,13 +836,16 @@ def create_http_handler(manager: BabeKdeStateManager, rate_limiter: Optional[Aut
             self.wfile.write(raw)
 
         def _client_key(self) -> str:
-            cf_ip = (self.headers.get("Cf-Connecting-Ip") or "").strip()
-            if cf_ip:
-                return cf_ip
-            xff = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
-            if xff:
-                return xff
-            return self.client_address[0] if self.client_address else "unknown"
+            # Ne faire confiance aux en-têtes proxy que si la connexion TCP provient du loopback (reverse proxy local)
+            peer = self.client_address[0] if self.client_address else "unknown"
+            if peer in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+                cf_ip = (self.headers.get("Cf-Connecting-Ip") or "").strip()
+                if cf_ip:
+                    return cf_ip
+                xff = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+                if xff:
+                    return xff
+            return peer
 
         def _check_auth_with_rate_limit(self, candidate: Optional[str]) -> bool:
             key = self._client_key()

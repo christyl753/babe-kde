@@ -183,9 +183,10 @@ class TestBabeKdeSyncDaemon(unittest.TestCase):
         pairing = self.manager.configure_remote_instance({"action": "regenerate_code"})
         self.assertRegex(pairing["code"], r"^TOI-MOI-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$")
 
-        # 2. Permissions 0600 sur remote-config.json
-        mode = stat.S_IMODE(os.stat(self.manager.remote_config_file).st_mode)
-        self.assertEqual(mode, 0o600)
+        # 2. Permissions 0600 sur remote_config.json (POSIX uniquement ; NTFS ne supporte pas chmod 0600)
+        if os.name == "posix":
+            mode = stat.S_IMODE(os.stat(self.manager.remote_config_file).st_mode)
+            self.assertEqual(mode, 0o600)
 
         # 3. Limite de longueur des messages
         with self.assertRaises(ValueError):

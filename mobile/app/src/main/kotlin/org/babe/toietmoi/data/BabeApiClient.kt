@@ -1,12 +1,15 @@
 package org.babe.toietmoi.data
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
@@ -70,16 +73,12 @@ class BabeApiClient(context: Context) {
         }
         if (baseUrl.startsWith("http://")) {
             val host = (Uri.parse(baseUrl).host ?: "").lowercase()
-            val isPrivateHost = host == "localhost"
+            val isAllowedCleartextHost = host == "localhost"
                 || host == "127.0.0.1"
-                || host.startsWith("192.168.")
-                || host.startsWith("10.")
-                || Regex("^172\\.(1[6-9]|2[0-9]|3[0-1])\\.").containsMatchIn(host)
-                || Regex("^100\\.(6[4-9]|[7-9][0-9]|1[0-1][0-9]|12[0-7])\\.").containsMatchIn(host) // Tailscale CGNAT
                 || host.endsWith(".ts.net")
                 || host.endsWith(".local")
-            require(isPrivateHost) {
-                "Par sécurité, HTTPS est obligatoire pour une adresse publique Internet (HTTP réservé au Wi-Fi local ou Tailscale)."
+            require(isAllowedCleartextHost) {
+                "Par sécurité Android (network_security_config), utilise HTTPS (ex: https://mon-pc.tailXXXX.ts.net) ou un nom local (.ts.net / .local)."
             }
         }
     }
@@ -95,10 +94,15 @@ class BabeApiClient(context: Context) {
                 setRequestProperty("X-Pairing-Code", config.pairingCode.trim())
                 setRequestProperty("Accept", "application/json")
             }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.let { BufferedReader(InputStreamReader(it)).use { r -> r.readText() } } ?: ""
-            conn.disconnect()
+            val code: Int
+            val body: String
+            try {
+                code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                body = stream?.let { BufferedReader(InputStreamReader(it)).use { r -> r.readText() } } ?: ""
+            } finally {
+                conn.disconnect()
+            }
 
             if (code !in 200..299) {
                 val err = runCatching { JSONObject(body).optString("error") }.getOrNull()
@@ -134,19 +138,55 @@ class BabeApiClient(context: Context) {
         }
     }
 
-    suspend fun uploadPhoto(
+    /**
+     * Lit, redimensionne (max 1600px) et compresse en JPEG (88%) sur Dispatchers.IO
+     * pour éviter les OOM, freezes UI et rejets HTTP 413 (>15 Mo) sur les photos haute résolution.
+     */
+    suspend fun uploadPhotoFromUri(
+        context: Context,
         config: ConnectionConfig,
-        imageBytes: ByteArray,
-        mimeType: String,
+        uri: Uri,
         caption: String,
         setAsFavorite: Boolean
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val b64 = Base64.encodeToString(imageBytes, Base64.NO_WRAP)
+            val resolver = context.contentResolver
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, boundsOpts) }
+                ?: error("Impossible de lire la photo sélectionnée.")
+
+            var sampleSize = 1
+            val maxDim = 1600
+            while (boundsOpts.outWidth / sampleSize > maxDim * 2 || boundsOpts.outHeight / sampleSize > maxDim * 2) {
+                sampleSize *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
+                ?: error("Format d'image non supporté.")
+
+            val scaled = if (decoded.width > maxDim || decoded.height > maxDim) {
+                val ratio = maxDim.toFloat() / maxOf(decoded.width, decoded.height).toFloat()
+                val w = (decoded.width * ratio).toInt().coerceAtLeast(1)
+                val h = (decoded.height * ratio).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(decoded, w, h, true).also {
+                    if (it != decoded) decoded.recycle()
+                }
+            } else {
+                decoded
+            }
+
+            val jpegBytes = ByteArrayOutputStream().use { out ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                scaled.recycle()
+                out.toByteArray()
+            }
+
+            val b64 = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
             val payload = JSONObject().apply {
                 put("pairingCode", config.pairingCode.trim())
                 put("caption", caption.ifBlank { "Notre petit coin à nous." })
-                put("imageDataUrl", "data:$mimeType;base64,$b64")
+                put("imageDataUrl", "data:image/jpeg;base64,$b64")
                 put("setAsFavorite", setAsFavorite)
             }
             postJson(config, "/api/photos", payload)
@@ -164,13 +204,18 @@ class BabeApiClient(context: Context) {
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("X-Pairing-Code", config.pairingCode.trim())
         }
-        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-            writer.write(payload.toString())
+        val code: Int
+        val resp: String
+        try {
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(payload.toString())
+            }
+            code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            resp = stream?.let { BufferedReader(InputStreamReader(it)).use { r -> r.readText() } } ?: ""
+        } finally {
+            conn.disconnect()
         }
-        val code = conn.responseCode
-        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-        val resp = stream?.let { BufferedReader(InputStreamReader(it)).use { r -> r.readText() } } ?: ""
-        conn.disconnect()
         if (code !in 200..299) {
             val err = runCatching { JSONObject(resp).optString("error") }.getOrNull()
             error(if (!err.isNullOrBlank()) err else "Erreur HTTP $code")
