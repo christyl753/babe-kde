@@ -64,6 +64,54 @@ FRENCH_MONTHS = [
 ]
 
 TRYCLOUDFLARE_REGEX = re.compile(r"https://[a-zA-Z0-9\-]+\.trycloudflare\.com")
+MAX_REQUEST_BODY_BYTES = 15 * 1024 * 1024  # 15 Mo max (photos + JSON)
+MAX_MESSAGE_CHARS = 4000
+CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # Sans 0/O/1/I pour éviter les erreurs de saisie
+
+
+def generate_strong_pairing_code() -> str:
+    """Génère un code couple haute entropie (~60 bits) résistant au brute-force."""
+    groups = ["".join(secrets.choice(CODE_ALPHABET) for _ in range(4)) for _ in range(3)]
+    return f"TOI-MOI-{'-'.join(groups)}"
+
+
+class AuthRateLimiter:
+    """Protection anti brute-force par IP : bloque 5 min après 5 échecs en 60 s."""
+
+    def __init__(self, max_failures: int = 5, window_sec: float = 60.0, lockout_sec: float = 300.0) -> None:
+        self.max_failures = max_failures
+        self.window_sec = window_sec
+        self.lockout_sec = lockout_sec
+        self._lock = threading.Lock()
+        self._failures: Dict[str, List[float]] = {}
+        self._locked_until: Dict[str, float] = {}
+
+    def retry_after(self, key: str) -> int:
+        now = time.monotonic()
+        with self._lock:
+            until = self._locked_until.get(key, 0.0)
+            if until > now:
+                return max(1, int(until - now))
+            if key in self._locked_until:
+                del self._locked_until[key]
+            return 0
+
+    def record_failure(self, key: str) -> int:
+        now = time.monotonic()
+        with self._lock:
+            recent = [t for t in self._failures.get(key, []) if now - t <= self.window_sec]
+            recent.append(now)
+            self._failures[key] = recent
+            if len(recent) >= self.max_failures:
+                self._locked_until[key] = now + self.lockout_sec
+                self._failures[key] = []
+                return int(self.lockout_sec)
+            return 0
+
+    def record_success(self, key: str) -> None:
+        with self._lock:
+            self._failures.pop(key, None)
+            self._locked_until.pop(key, None)
 
 
 def format_french_date(when: Optional[dt.datetime] = None) -> str:
@@ -364,6 +412,10 @@ class BabeKdeStateManager:
     def save_remote_config(self) -> None:
         tmp = self.remote_config_file.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.remote_config, ensure_ascii=False, indent=2), encoding="utf-8")
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
         tmp.replace(self.remote_config_file)
 
     def _compute_companion_qr_url(self) -> str:
@@ -450,8 +502,7 @@ class BabeKdeStateManager:
         action = payload.get("action", "")
 
         if action == "regenerate_code":
-            suffix = secrets.randbelow(9000) + 1000
-            self.pairing_code = f"TOI-MOI-{suffix}"
+            self.pairing_code = generate_strong_pairing_code()
             self.remote_config["pairingCode"] = self.pairing_code
 
         if "pairingCode" in payload and str(payload["pairingCode"]).strip():
@@ -545,6 +596,10 @@ class BabeKdeStateManager:
             self.state["updatedAt"] = dt.datetime.now().isoformat()
             tmp_file = self.state_file.with_suffix(".tmp")
             tmp_file.write_text(json.dumps(self.state, ensure_ascii=False, indent=2), encoding="utf-8")
+            try:
+                os.chmod(tmp_file, 0o600)
+            except OSError:
+                pass
             tmp_file.replace(self.state_file)
 
     def send_desktop_notification(self, title: str, message: str) -> None:
@@ -559,10 +614,12 @@ class BabeKdeStateManager:
             pass
 
     def verify_code(self, candidate: Optional[str]) -> bool:
-        # Le code couple est obligatoire : l'instance peut être exposée publiquement (tunnel / URL perso)
+        # Comparaison en temps constant (anti timing-attack) ; code obligatoire pour tout accès distant
         if not candidate or not candidate.strip():
             return False
-        return candidate.strip().upper() == self.pairing_code.strip().upper()
+        a = candidate.strip().upper().encode("utf-8")
+        b = self.pairing_code.strip().upper().encode("utf-8")
+        return secrets.compare_digest(a, b)
 
     def add_morning_message(
         self,
@@ -575,6 +632,8 @@ class BabeKdeStateManager:
         clean_body = body.strip()
         if not clean_body:
             raise ValueError("Le message ne peut pas être vide.")
+        if len(clean_body) > MAX_MESSAGE_CHARS:
+            raise ValueError(f"Le message dépasse la limite autorisée ({MAX_MESSAGE_CHARS} caractères).")
 
         time_str = scheduled_time.strip() if scheduled_time else now.strftime("%H:%M")
         msg_entry: Dict[str, Any] = {
@@ -736,18 +795,60 @@ def start_background_scheduler(manager: BabeKdeStateManager, stop_event: threadi
     return t
 
 
-def create_http_handler(manager: BabeKdeStateManager):
+def create_http_handler(manager: BabeKdeStateManager, rate_limiter: Optional[AuthRateLimiter] = None):
+    limiter = rate_limiter or AuthRateLimiter()
+
     class SyncRequestHandler(BaseHTTPRequestHandler):
-        def _send_json(self, payload: Dict[str, Any], status: int = 200) -> None:
+        def _send_json(self, payload: Dict[str, Any], status: int = 200, extra_headers: Optional[Dict[str, str]] = None) -> None:
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cache-Control", "no-store")
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Pairing-Code")
+            if extra_headers:
+                for k, v in extra_headers.items():
+                    self.send_header(k, v)
             self.end_headers()
             self.wfile.write(raw)
+
+        def _client_key(self) -> str:
+            cf_ip = (self.headers.get("Cf-Connecting-Ip") or "").strip()
+            if cf_ip:
+                return cf_ip
+            xff = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+            if xff:
+                return xff
+            return self.client_address[0] if self.client_address else "unknown"
+
+        def _check_auth_with_rate_limit(self, candidate: Optional[str]) -> bool:
+            key = self._client_key()
+            wait = limiter.retry_after(key)
+            if wait > 0:
+                self._send_json(
+                    {"ok": False, "error": f"Trop de tentatives invalides. Réessaie dans {wait} s."},
+                    status=429,
+                    extra_headers={"Retry-After": str(wait)},
+                )
+                return False
+            if manager.verify_code(candidate):
+                limiter.record_success(key)
+                return True
+            lockout = limiter.record_failure(key)
+            if lockout > 0:
+                self._send_json(
+                    {"ok": False, "error": f"Trop de tentatives invalides. Compte temporairement bloqué ({lockout} s)."},
+                    status=429,
+                    extra_headers={"Retry-After": str(lockout)},
+                )
+                return False
+            self._send_json({"ok": False, "error": "Code couple invalide."}, status=403)
+            return False
 
         def _serve_static_file(self, target: Path) -> None:
             data = target.read_bytes()
@@ -784,9 +885,9 @@ def create_http_handler(manager: BabeKdeStateManager):
             route = parsed.path
 
             if route == "/api/state":
-                if not self._is_direct_local_request() and not manager.verify_code(self._request_pairing_code(parsed)):
-                    self._send_json({"ok": False, "error": "Code couple requis pour lire l'état."}, status=403)
-                    return
+                if not self._is_direct_local_request():
+                    if not self._check_auth_with_rate_limit(self._request_pairing_code(parsed)):
+                        return
                 manager.supabase_poller.pull_remote_updates()
                 manager.check_due_scheduled_messages()
                 manager.scan_local_souvenirs_folder()
@@ -813,9 +914,9 @@ def create_http_handler(manager: BabeKdeStateManager):
                 return
 
             if route.startswith("/api/photo-file/"):
-                if not self._is_direct_local_request() and not manager.verify_code(self._request_pairing_code(parsed)):
-                    self._send_json({"ok": False, "error": "Code couple requis pour accéder aux photos."}, status=403)
-                    return
+                if not self._is_direct_local_request():
+                    if not self._check_auth_with_rate_limit(self._request_pairing_code(parsed)):
+                        return
                 pid = route.split("/api/photo-file/", 1)[1]
                 for p in manager.state.get("photos", []):
                     if p.get("id") == pid:
@@ -848,6 +949,15 @@ def create_http_handler(manager: BabeKdeStateManager):
         def do_POST(self) -> None:
             try:
                 length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._send_json({"ok": False, "error": "En-tête Content-Length invalide"}, status=400)
+                return
+
+            if length < 0 or length > MAX_REQUEST_BODY_BYTES:
+                self._send_json({"ok": False, "error": "Requête trop volumineuse (max 15 Mo)."}, status=413)
+                return
+
+            try:
                 raw_body = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
                 data = json.loads(raw_body)
             except Exception:
@@ -878,8 +988,8 @@ def create_http_handler(manager: BabeKdeStateManager):
                 )
                 return
 
-            if not manager.verify_code(data.get("pairingCode")):
-                self._send_json({"ok": False, "error": "Code couple invalide"}, status=403)
+            candidate_code = data.get("pairingCode") or self.headers.get("X-Pairing-Code")
+            if not self._check_auth_with_rate_limit(candidate_code):
                 return
 
             if parsed.path == "/api/messages":

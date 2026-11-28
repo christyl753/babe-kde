@@ -168,6 +168,59 @@ class TestBabeKdeSyncDaemon(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_security_rate_limit_strong_code_and_limits(self) -> None:
+        import json
+        import os
+        import stat
+        import threading
+        import urllib.error
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+
+        from babe_kde_syncd import AuthRateLimiter, create_http_handler
+
+        # 1. Régénération de code haute entropie (format TOI-MOI-XXXX-XXXX-XXXX)
+        pairing = self.manager.configure_remote_instance({"action": "regenerate_code"})
+        self.assertRegex(pairing["code"], r"^TOI-MOI-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$")
+
+        # 2. Permissions 0600 sur remote-config.json
+        mode = stat.S_IMODE(os.stat(self.manager.remote_config_file).st_mode)
+        self.assertEqual(mode, 0o600)
+
+        # 3. Limite de longueur des messages
+        with self.assertRaises(ValueError):
+            self.manager.add_morning_message(body="a" * 4001)
+
+        # 4. Rate-limiting anti brute-force (5 échecs -> 429)
+        limiter = AuthRateLimiter(max_failures=3, window_sec=60.0, lockout_sec=120.0)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), create_http_handler(self.manager, rate_limiter=limiter))
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+
+        def get_code(path: str, headers: dict) -> int:
+            req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers=headers, method="GET")
+            try:
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    return resp.status
+            except urllib.error.HTTPError as exc:
+                return exc.code
+
+        try:
+            attacker = {"Cf-Connecting-Ip": "198.51.100.99"}
+            self.assertEqual(get_code("/api/state?pair=WRONG1", attacker), 403)
+            self.assertEqual(get_code("/api/state?pair=WRONG2", attacker), 403)
+            self.assertEqual(get_code("/api/state?pair=WRONG3", attacker), 429)
+            # Même avec le bon code, l'IP bloquée reste en 429 pendant le lockout
+            self.assertEqual(get_code(f"/api/state?pair={pairing['code']}", attacker), 429)
+            # Une autre IP légitime avec le bon code passe toujours (200)
+            self.assertEqual(
+                get_code(f"/api/state?pair={pairing['code']}", {"Cf-Connecting-Ip": "198.51.100.10"}),
+                200,
+            )
+        finally:
+            server.shutdown()
+            server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
