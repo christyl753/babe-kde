@@ -146,6 +146,14 @@ PlasmoidItem {
         customPublicUrl: morningRoot.customPublicUrl
         hostedCompanionBaseUrl: morningRoot.hostedCompanionBaseUrl
         supabaseUrl: morningRoot.supabaseUrl
+        palCardBg: morningRoot.palCardBg
+        palCardBorder: morningRoot.palCardBorder
+        palPillBg: morningRoot.palPillBg
+        palPillHover: morningRoot.palPillHover
+        palAccent: morningRoot.palAccent
+        palAccentHover: morningRoot.palAccentHover
+        palAccentText: morningRoot.palAccentText
+        palTextSecondary: morningRoot.palTextSecondary
         onConfigUpdated: morningRoot.loadMorningState()
     }
 

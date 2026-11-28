@@ -26,6 +26,16 @@ QQC2.Popup {
     property bool isBusy: false
     property bool showHelp: false
     property int helpSlideIndex: 0
+
+    // Palette dynamique transmise en temps réel par morningmessage/main.qml
+    property color palCardBg: "#1B171E"
+    property color palCardBorder: "#57434F"
+    property color palPillBg: "#2B232E"
+    property color palPillHover: "#382D3D"
+    property color palAccent: "#F2B8CC"
+    property color palAccentHover: "#F8C8D9"
+    property color palAccentText: "#231A22"
+    property color palTextSecondary: "#B5A4AE"
     readonly property var helpSlides: [
         {
             kicker: "ÉTAPE 1 / 3 · CHOISIR LE MODE",
@@ -106,9 +116,12 @@ QQC2.Popup {
 
     background: Rectangle {
         radius: 24
-        color: "#1B171E"
-        border.color: "#57434F"
+        color: qrPopup.palCardBg
+        border.color: qrPopup.palCardBorder
         border.width: 1
+
+        Behavior on color { ColorAnimation { duration: 300 } }
+        Behavior on border.color { ColorAnimation { duration: 300 } }
     }
 
     ColumnLayout {
@@ -146,8 +159,8 @@ QQC2.Popup {
                 height: 34
                 width: helpBtnLabel.implicitWidth + 20
                 radius: 10
-                color: qrPopup.showHelp ? "#F2B8CC" : "#2B232E"
-                border.color: qrPopup.showHelp ? "#F2B8CC" : "#443647"
+                color: qrPopup.showHelp ? qrPopup.palAccent : qrPopup.palPillBg
+                border.color: qrPopup.showHelp ? qrPopup.palAccent : qrPopup.palCardBorder
                 border.width: 1
                 Text {
                     id: helpBtnLabel
@@ -156,7 +169,7 @@ QQC2.Popup {
                     font.family: "Inter"
                     font.pixelSize: 12
                     font.weight: Font.Medium
-                    color: qrPopup.showHelp ? "#231A22" : "#E6D8E0"
+                    color: qrPopup.showHelp ? qrPopup.palAccentText : "#E6D8E0"
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -168,7 +181,7 @@ QQC2.Popup {
                 width: 34
                 height: 34
                 radius: 10
-                color: "#2B232E"
+                color: qrPopup.palPillBg
                 VectorIcon {
                     anchors.centerIn: parent
                     width: 14
@@ -416,9 +429,11 @@ QQC2.Popup {
                     Layout.fillWidth: true
                     height: 34
                     radius: 10
-                    color: qrPopup.currentMode === modelData.key ? "#F2B8CC" : "#26202B"
-                    border.color: qrPopup.currentMode === modelData.key ? "#F2B8CC" : "#3E3242"
+                    color: qrPopup.currentMode === modelData.key ? qrPopup.palAccent : qrPopup.palPillBg
+                    border.color: qrPopup.currentMode === modelData.key ? qrPopup.palAccent : qrPopup.palCardBorder
                     border.width: 1
+
+                    Behavior on color { ColorAnimation { duration: 180 } }
 
                     Text {
                         anchors.centerIn: parent
@@ -426,7 +441,7 @@ QQC2.Popup {
                         font.family: "Inter"
                         font.pixelSize: 11
                         font.weight: qrPopup.currentMode === modelData.key ? Font.DemiBold : Font.Normal
-                        color: qrPopup.currentMode === modelData.key ? "#231A22" : "#E6D8E0"
+                        color: qrPopup.currentMode === modelData.key ? qrPopup.palAccentText : "#E6D8E0"
                     }
 
                     MouseArea {
@@ -449,8 +464,8 @@ QQC2.Popup {
             Layout.fillWidth: true
             Layout.preferredHeight: 138
             radius: 16
-            color: "#231D27"
-            border.color: "#3B3140"
+            color: Qt.lighter(qrPopup.palCardBg, 1.15)
+            border.color: qrPopup.palCardBorder
             border.width: 1
 
             // MODE 1 : WI-FI LOCAL
@@ -509,14 +524,14 @@ QQC2.Popup {
                         height: 34
                         width: 215
                         radius: 10
-                        color: "#F2B8CC"
+                        color: qrPopup.palAccent
                         Text {
                             anchors.centerIn: parent
                             text: qrPopup.isBusy ? "Démarrage du tunnel..." : "Activer le Tunnel & Générer QR"
                             font.family: "Inter"
                             font.pixelSize: 11
                             font.weight: Font.DemiBold
-                            color: "#231A22"
+                            color: qrPopup.palAccentText
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -651,14 +666,14 @@ QQC2.Popup {
                         width: 135
                         height: 30
                         radius: 8
-                        color: "#F2B8CC"
+                        color: qrPopup.palAccent
                         Text {
                             anchors.centerIn: parent
                             text: "Enregistrer & QR"
                             font.family: "Inter"
                             font.pixelSize: 11
                             font.weight: Font.DemiBold
-                            color: "#231A22"
+                            color: qrPopup.palAccentText
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -724,14 +739,14 @@ QQC2.Popup {
                         width: 145
                         height: 34
                         radius: 9
-                        color: "#F2B8CC"
+                        color: qrPopup.palAccent
                         Text {
                             anchors.centerIn: parent
                             text: "Générer le QR Code"
                             font.family: "Inter"
                             font.pixelSize: 11
                             font.weight: Font.DemiBold
-                            color: "#231A22"
+                            color: qrPopup.palAccentText
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -759,7 +774,7 @@ QQC2.Popup {
                 Layout.preferredHeight: 186
                 radius: 20
                 color: "#FAF5F7"
-                border.color: "#F2B8CC"
+                border.color: qrPopup.palAccent
                 border.width: 3
 
                 Prison.Barcode {
@@ -780,8 +795,8 @@ QQC2.Popup {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 82
                     radius: 14
-                    color: "#26202B"
-                    border.color: "#3B3140"
+                    color: qrPopup.palPillBg
+                    border.color: qrPopup.palCardBorder
                     border.width: 1
 
                     ColumnLayout {
@@ -795,14 +810,14 @@ QQC2.Popup {
                                 text: "Code secret couple :"
                                 font.family: "Inter"
                                 font.pixelSize: 12
-                                color: "#A898A1"
+                                color: qrPopup.palTextSecondary
                             }
                             Text {
                                 text: qrPopup.pairingCode
                                 font.family: "Inter"
                                 font.pixelSize: 13
                                 font.weight: Font.Bold
-                                color: "#F2B8CC"
+                                color: qrPopup.palAccent
                             }
                             Item { Layout.fillWidth: true }
                             Text {
@@ -834,8 +849,8 @@ QQC2.Popup {
                     Layout.fillWidth: true
                     height: 38
                     radius: 11
-                    color: copyHover.containsMouse ? "#382D3D" : "#2D2432"
-                    border.color: "#52414E"
+                    color: copyHover.containsMouse ? qrPopup.palPillHover : qrPopup.palPillBg
+                    border.color: qrPopup.palCardBorder
                     border.width: 1
 
                     Text {
@@ -872,7 +887,7 @@ QQC2.Popup {
                     text: qrPopup.statusBanner
                     font.family: "Inter"
                     font.pixelSize: 11
-                    color: "#F2B8CC"
+                    color: qrPopup.palAccent
                     wrapMode: Text.WordWrap
                 }
             }

@@ -48,24 +48,39 @@ class BabeApiClient(context: Context) {
      */
     fun parseInviteLink(rawInput: String, fallbackCode: String): ConnectionConfig {
         val trimmed = rawInput.trim()
+        val withScheme = if (trimmed.isNotEmpty() && !trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+            if (trimmed.contains(":8765")) "http://$trimmed" else "https://$trimmed"
+        } else {
+            trimmed
+        }
         return try {
-            val uri = Uri.parse(trimmed)
+            val uri = Uri.parse(withScheme)
             val pairParam = uri.getQueryParameter("pair") ?: uri.getQueryParameter("code")
             val base = if (uri.scheme != null && uri.authority != null) {
                 "${uri.scheme}://${uri.authority}"
             } else {
-                trimmed
+                withScheme
             }
             ConnectionConfig(
                 serverUrl = normalizeBaseUrl(base),
                 pairingCode = (pairParam ?: fallbackCode).trim()
             )
         } catch (_: Exception) {
-            ConnectionConfig(normalizeBaseUrl(trimmed), fallbackCode.trim())
+            ConnectionConfig(normalizeBaseUrl(withScheme), fallbackCode.trim())
         }
     }
 
-    private fun normalizeBaseUrl(url: String): String = url.trim().trimEnd('/')
+    private fun normalizeBaseUrl(url: String): String {
+        val t = url.trim().trimEnd('/')
+        if (t.isEmpty()) return ""
+        return if (t.startsWith("http://") || t.startsWith("https://")) {
+            t
+        } else if (t.contains(":8765")) {
+            "http://$t"
+        } else {
+            "https://$t"
+        }
+    }
 
     private fun validateTransportSecurity(baseUrl: String) {
         require(baseUrl.startsWith("http://") || baseUrl.startsWith("https://")) {

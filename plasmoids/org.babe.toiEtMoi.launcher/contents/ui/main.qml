@@ -16,9 +16,15 @@ PlasmoidItem {
 
     property string favoritePhotoUrl: Plasmoid.configuration.favoritePhotoPath || ""
     property string lastSyncedFavId: ""
+    property color palCardBg: "#1B171E"
+    property color palCardBgAlt: "#241F28"
+    property color palCardBorder: "#362C36"
+    property color palPillBg: "#362B37"
+    property color palPillHover: "#463748"
     property color palAccent: "#F2B8CC"
     property color palAccentHover: "#F8C9D9"
     property color palAccentText: "#221A23"
+    property color palTextSecondary: "#A899A2"
 
     P5Support.DataSource {
         id: stateReader
@@ -30,9 +36,15 @@ PlasmoidItem {
                 try {
                     var parsed = JSON.parse(raw);
                     if (source.indexOf("BABE_PALETTE") !== -1) {
+                        if (parsed.cardBg) root.palCardBg = parsed.cardBg;
+                        if (parsed.cardBgAlt) root.palCardBgAlt = parsed.cardBgAlt;
+                        if (parsed.cardBorder) root.palCardBorder = parsed.cardBorder;
+                        if (parsed.pillBg) root.palPillBg = parsed.pillBg;
+                        if (parsed.pillHover) root.palPillHover = parsed.pillHover;
                         if (parsed.accent) root.palAccent = parsed.accent;
                         if (parsed.accentHover) root.palAccentHover = parsed.accentHover;
                         if (parsed.accentText) root.palAccentText = parsed.accentText;
+                        if (parsed.textSecondary) root.palTextSecondary = parsed.textSecondary;
                     } else if (parsed.favoritePhoto && parsed.favoritePhoto.localPath) {
                         var incomingId = parsed.favoritePhoto.id || parsed.favoritePhoto.localPath;
                         if (!root.favoritePhotoUrl || incomingId !== root.lastSyncedFavId) {
@@ -109,6 +121,15 @@ PlasmoidItem {
         Layout.preferredHeight: 590
         isMenuOpen: root.expanded
         favoritePhotoUrl: root.favoritePhotoUrl
+        palCardBg: root.palCardBg
+        palCardBgAlt: root.palCardBgAlt
+        palCardBorder: root.palCardBorder
+        palPillBg: root.palPillBg
+        palPillHover: root.palPillHover
+        palAccent: root.palAccent
+        palAccentHover: root.palAccentHover
+        palAccentText: root.palAccentText
+        palTextSecondary: root.palTextSecondary
         onFavoritePhotoSelected: function(fileUrl) {
             root.favoritePhotoUrl = fileUrl;
             Plasmoid.configuration.favoritePhotoPath = fileUrl;

@@ -169,6 +169,28 @@ PlasmoidItem {
         runDetached(cmd);
     }
 
+    function hasUnpinnedOpenWindows() {
+        var count = tasksModel.count;
+        for (var i = 0; i < count; i++) {
+            var idx = tasksModel.index(i, 0);
+            var isWin = Boolean(tasksModel.data(idx, TaskManager.AbstractTasksModel.IsWindow));
+            if (!isWin) continue;
+            var appId = String(tasksModel.data(idx, TaskManager.AbstractTasksModel.AppId) || "");
+            var appName = String(tasksModel.data(idx, TaskManager.AbstractTasksModel.AppName) || "");
+            if (!isPinnedKeyword(appId, appName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function isPinnedTaskActive(keyword) {
+        var row = findTaskIndex(keyword);
+        if (row < 0) return false;
+        var idx = tasksModel.index(row, 0);
+        return Boolean(tasksModel.data(idx, TaskManager.AbstractTasksModel.IsActive));
+    }
+
     function dockEssentialApps() {
         return [
             { title: "Navigateur", iconName: "globe", color: "#DDD2D8", match: dockRoot.browserMatch, cmd: dockRoot.browserCmd },
@@ -211,15 +233,20 @@ PlasmoidItem {
                         var _c = tasksModel.count;
                         return dockRoot.findTaskIndex(modelData.match) >= 0;
                     }
+                    readonly property bool activeNow: {
+                        var _c = tasksModel.count;
+                        return dockRoot.isPinnedTaskActive(modelData.match);
+                    }
 
                     Rectangle {
                         anchors.fill: parent
                         radius: 10
-                        color: appBtnArea.containsMouse ? "#2F2633" : (parent.runningNow ? "#28202B" : "transparent")
-                        border.color: parent.runningNow ? "#3E3142" : "transparent"
+                        color: parent.activeNow ? dockRoot.palPillBg : (appBtnArea.containsMouse ? dockRoot.palPillHover : (parent.runningNow ? dockRoot.palCardBg : "transparent"))
+                        border.color: parent.activeNow ? dockRoot.palAccent : (parent.runningNow ? dockRoot.palBorder : "transparent")
                         border.width: 1
 
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on color { ColorAnimation { duration: 150 } }
+                        Behavior on border.color { ColorAnimation { duration: 150 } }
 
                         VectorIcon {
                             anchors.centerIn: parent
@@ -232,13 +259,15 @@ PlasmoidItem {
 
                         Rectangle {
                             visible: parent.parent.runningNow
-                            width: 10
+                            width: parent.parent.activeNow ? 14 : 8
                             height: 2
                             radius: 1
                             color: dockRoot.palAccent
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 3
                             anchors.horizontalCenter: parent.horizontalCenter
+
+                            Behavior on width { NumberAnimation { duration: 120 } }
                         }
                     }
 
@@ -246,8 +275,18 @@ PlasmoidItem {
                         id: appBtnArea
                         anchors.fill: parent
                         hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: dockRoot.activateOrLaunch(modelData.match, modelData.cmd)
+                        onClicked: function(mouse) {
+                            if (mouse.button === Qt.MiddleButton) {
+                                var row = dockRoot.findTaskIndex(modelData.match);
+                                if (row >= 0) {
+                                    tasksModel.requestClose(tasksModel.index(row, 0));
+                                }
+                            } else {
+                                dockRoot.activateOrLaunch(modelData.match, modelData.cmd);
+                            }
+                        }
                     }
 
                     QQC2.ToolTip.visible: appBtnArea.containsMouse
@@ -256,9 +295,12 @@ PlasmoidItem {
                 }
             }
 
-            // Séparateur discret affiché uniquement quand d'autres fenêtres sont ouvertes
+            // Séparateur discret affiché uniquement quand d'autres fenêtres NON épinglées sont ouvertes
             Rectangle {
-                visible: activeAppsRepeater.count > 0
+                visible: {
+                    var _c = tasksModel.count;
+                    return dockRoot.hasUnpinnedOpenWindows();
+                }
                 width: 1
                 height: 18
                 color: "#362C38"
@@ -266,16 +308,17 @@ PlasmoidItem {
                 Layout.rightMargin: 4
             }
 
-            // Toutes les fenêtres actives / ouvertes sur ce bureau (gestion fenêtre par fenêtre)
+            // Uniquement les fenêtres actives NON déjà épinglées à gauche (évite toute duplication)
             Repeater {
                 id: activeAppsRepeater
                 model: tasksModel
 
                 Item {
-                    visible: Boolean(model.IsWindow)
-                    Layout.preferredWidth: visible ? 36 : 0
+                    readonly property bool isExtraWindow: Boolean(model.IsWindow) && !dockRoot.isPinnedKeyword(model.AppId, model.AppName)
+                    visible: isExtraWindow
+                    Layout.preferredWidth: isExtraWindow ? 36 : 0
                     Layout.preferredHeight: 36
-                    width: visible ? 36 : 0
+                    width: isExtraWindow ? 36 : 0
                     height: 36
 
                     Rectangle {

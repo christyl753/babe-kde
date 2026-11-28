@@ -16,6 +16,17 @@ Item {
     property string searchQuery: ""
     property bool editingTitle: false
 
+    // Palette dynamique transmise en temps réel par launcher/main.qml
+    property color palCardBg: "#1B171E"
+    property color palCardBgAlt: "#241F28"
+    property color palCardBorder: "#362C36"
+    property color palPillBg: "#362B37"
+    property color palPillHover: "#463748"
+    property color palAccent: "#F2B8CC"
+    property color palAccentHover: "#F8C9D9"
+    property color palAccentText: "#221A23"
+    property color palTextSecondary: "#A899A2"
+
     // Applications détectées dynamiquement sur le système Linux / Nobara
     property string detectedBrowserName: "Firefox"
     property string detectedBrowserCmd: "firefox"
@@ -164,9 +175,12 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: 26
-        color: "#1B171E"
-        border.color: "#362C36"
+        color: menuRoot.palCardBg
+        border.color: menuRoot.palCardBorder
         border.width: 1
+
+        Behavior on color { ColorAnimation { duration: 300 } }
+        Behavior on border.color { ColorAnimation { duration: 300 } }
 
         RowLayout {
             anchors.fill: parent
@@ -174,19 +188,19 @@ Item {
             spacing: 26
 
             // =================================================================
-            // COLONNE GAUCHE : "NOTRE ESPACE — Toi & moi" (Maquettes 01 & 02)
+            // COLONNE GAUCHE : "NOTRE ESPACE — Toi & moi" (harmonisée au thème)
             // =================================================================
             Rectangle {
                 Layout.preferredWidth: 262
                 Layout.fillHeight: true
                 radius: 20
-                border.color: "#6E5462"
+                border.color: menuRoot.palCardBorder
                 border.width: 1
 
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: "#684C5A" }
-                    GradientStop { position: 0.55; color: "#4D3844" }
-                    GradientStop { position: 1.0; color: "#342731" }
+                    GradientStop { position: 0.0; color: Qt.lighter(menuRoot.palPillBg, 1.25) }
+                    GradientStop { position: 0.55; color: menuRoot.palPillBg }
+                    GradientStop { position: 1.0; color: menuRoot.palCardBgAlt }
                 }
 
                 ColumnLayout {
@@ -203,14 +217,14 @@ Item {
                             font.pixelSize: 11
                             font.letterSpacing: 2.2
                             font.weight: Font.Medium
-                            color: "#DECBD4"
+                            color: menuRoot.palTextSecondary
                         }
                         Item { Layout.fillWidth: true }
                         VectorIcon {
                             width: 20
                             height: 20
                             name: "heart"
-                            color: "#F2B8CC"
+                            color: menuRoot.palAccent
                             strokeWidth: 1.7
                         }
                     }
@@ -222,7 +236,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: 16
-                        color: "#5E4250"
+                        color: menuRoot.palPillHover
                         clip: true
 
                         Image {
@@ -281,7 +295,7 @@ Item {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 34
                                 radius: 10
-                                color: addFavBtn.containsMouse ? "#F5C6D8" : "#EAB5CA"
+                                color: addFavBtn.containsMouse ? menuRoot.palAccentHover : menuRoot.palAccent
 
                                 Text {
                                     anchors.centerIn: parent
@@ -289,7 +303,7 @@ Item {
                                     font.family: "Inter"
                                     font.pixelSize: 12
                                     font.weight: Font.Medium
-                                    color: "#3F2937"
+                                    color: menuRoot.palAccentText
                                 }
 
                                 MouseArea {
@@ -472,8 +486,8 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 46
                     radius: 14
-                    color: "#231E27"
-                    border.color: searchInput.activeFocus ? "#6A5060" : "#38303B"
+                    color: menuRoot.palCardBgAlt
+                    border.color: searchInput.activeFocus ? menuRoot.palAccent : menuRoot.palCardBorder
                     border.width: 1
 
                     RowLayout {
@@ -538,7 +552,9 @@ Item {
                         width: 116
                         height: 35
                         radius: 11
-                        color: (!menuRoot.showingAllOrSearch) ? "#F2B8CC" : "#27212B"
+                        color: (!menuRoot.showingAllOrSearch) ? menuRoot.palAccent : menuRoot.palCardBgAlt
+
+                        Behavior on color { ColorAnimation { duration: 200 } }
 
                         RowLayout {
                             anchors.centerIn: parent
@@ -547,7 +563,7 @@ Item {
                                 width: 14
                                 height: 14
                                 name: "heart"
-                                color: (!menuRoot.showingAllOrSearch) ? "#231A22" : "#F2B8CC"
+                                color: (!menuRoot.showingAllOrSearch) ? menuRoot.palAccentText : menuRoot.palAccent
                                 strokeWidth: 2.0
                             }
                             Text {
@@ -555,7 +571,7 @@ Item {
                                 font.family: "Inter"
                                 font.pixelSize: 13
                                 font.weight: Font.DemiBold
-                                color: (!menuRoot.showingAllOrSearch) ? "#231A22" : "#FAF5F7"
+                                color: (!menuRoot.showingAllOrSearch) ? menuRoot.palAccentText : "#FAF5F7"
                             }
                         }
 
@@ -581,7 +597,7 @@ Item {
                             font.family: "Inter"
                             font.pixelSize: 13
                             font.weight: menuRoot.showingAllOrSearch ? Font.DemiBold : Font.Normal
-                            color: menuRoot.showingAllOrSearch ? "#F2B8CC" : "#C4B4BD"
+                            color: menuRoot.showingAllOrSearch ? menuRoot.palAccent : menuRoot.palTextSecondary
                         }
 
                         MouseArea {
@@ -631,8 +647,8 @@ Item {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 radius: 16
-                                color: favAppHover.containsMouse ? "#2D2632" : "#241F28"
-                                border.color: favAppHover.containsMouse ? "#564552" : "#302935"
+                                color: favAppHover.containsMouse ? menuRoot.palPillHover : menuRoot.palCardBgAlt
+                                border.color: favAppHover.containsMouse ? menuRoot.palAccent : menuRoot.palCardBorder
                                 border.width: 1
 
                                 Behavior on color { ColorAnimation { duration: 120 } }
@@ -779,8 +795,8 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 62
                     radius: 16
-                    color: souvenirsHover.containsMouse ? "#2D2532" : "#241F28"
-                    border.color: "#322A36"
+                    color: souvenirsHover.containsMouse ? menuRoot.palPillHover : menuRoot.palCardBgAlt
+                    border.color: menuRoot.palCardBorder
                     border.width: 1
 
                     RowLayout {
@@ -793,13 +809,13 @@ Item {
                             width: 38
                             height: 38
                             radius: 10
-                            color: "#362B37"
+                            color: menuRoot.palPillBg
                             VectorIcon {
                                 anchors.centerIn: parent
                                 width: 18
                                 height: 18
                                 name: "image"
-                                color: "#F2B8CC"
+                                color: menuRoot.palAccent
                                 strokeWidth: 1.7
                             }
                         }
@@ -937,20 +953,20 @@ Item {
                         }
                     }
 
-                    // Bouton Éteindre (accentué prune/rose)
+                    // Bouton Éteindre (accentué selon le thème)
                     Rectangle {
                         width: 38
                         height: 38
                         radius: 11
-                        color: powerArea.containsMouse ? "#563B48" : "#3E2C36"
-                        border.color: "#5A404D"
+                        color: powerArea.containsMouse ? menuRoot.palPillHover : menuRoot.palPillBg
+                        border.color: menuRoot.palCardBorder
                         border.width: 1
                         VectorIcon {
                             anchors.centerIn: parent
                             width: 16
                             height: 16
                             name: "power"
-                            color: "#F2B8CC"
+                            color: menuRoot.palAccent
                         }
                         MouseArea {
                             id: powerArea

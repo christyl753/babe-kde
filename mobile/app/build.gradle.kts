@@ -11,8 +11,8 @@ android {
     applicationId = "org.babe.toietmoi"
     minSdk = 26
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 2
+    versionName = "2.4.0"
   }
 
   signingConfigs {
@@ -95,4 +95,7 @@ dependencies {
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+
+  // Scanner QR Code natif Google Play Services (zéro permission caméra requise)
+  implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 }

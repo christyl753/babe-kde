@@ -55,6 +55,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import org.babe.toietmoi.data.AppIconManager
 import org.babe.toietmoi.data.AppIconStyle
 import org.babe.toietmoi.data.BabeApiClient
@@ -716,6 +719,58 @@ fun BabeCompanionScreen() {
                                         fontSize = 19.sp,
                                         fontFamily = FontFamily.Serif
                                     )
+
+                                    // Bouton natif Google Code Scanner pour scanner le QR Code affiché sur le bureau KDE
+                                    OutlinedButton(
+                                        onClick = {
+                                            val options = GmsBarcodeScannerOptions.Builder()
+                                                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                                                .enableAutoZoom()
+                                                .build()
+                                            val scanner = GmsBarcodeScanning.getClient(context, options)
+                                            scanner.startScan()
+                                                .addOnSuccessListener { barcode ->
+                                                    val raw = barcode.rawValue?.trim().orEmpty()
+                                                    if (raw.isNotEmpty()) {
+                                                        val parsed = api.parseInviteLink(raw, pairingCode)
+                                                        serverUrl = parsed.serverUrl
+                                                        pairingCode = parsed.pairingCode
+                                                        api.saveConfig(parsed)
+                                                        scope.launch {
+                                                            isBusy = true
+                                                            val res = api.fetchState(parsed)
+                                                            res.onSuccess {
+                                                                desktopState = it
+                                                                isConnected = true
+                                                                statusBanner = "QR Code scanné et connecté au bureau KDE ✓"
+                                                                selectedTab = 0
+                                                            }.onFailure { err ->
+                                                                isConnected = false
+                                                                statusBanner = "QR scanné (${parsed.serverUrl}), mais connexion impossible : ${err.message}"
+                                                            }
+                                                            isBusy = false
+                                                        }
+                                                    } else {
+                                                        statusBanner = "QR Code vide ou illisible."
+                                                    }
+                                                }
+                                                .addOnFailureListener { err ->
+                                                    statusBanner = "Scanner indisponible (${err.message}). Colle le lien ci-dessous."
+                                                }
+                                        },
+                                        enabled = !isBusy,
+                                        border = BorderStroke(1.dp, RoseAccent),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                    ) {
+                                        Text(
+                                            text = "📷  Scanner le QR Code du PC",
+                                            color = RoseAccent,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
 
                                     OutlinedTextField(
                                         value = serverUrl,
