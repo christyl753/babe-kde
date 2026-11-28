@@ -42,29 +42,32 @@ interface DesktopState {
 const WIN_HELP_SLIDES = [
   {
     kicker: 'ÉTAPE 1 / 3 · CHOISIR LE MODE WINDOWS 11',
-    title: 'Relier votre PC Windows 11 à son téléphone',
+    title: 'Relier votre PC Windows 11 au téléphone',
+    image: '/desktop/assets/guide-01-modes.svg',
     rows: [
       { badge: '01', title: 'Wi-Fi Local (0 config)', desc: 'Sous le même toit : choisissez Wi-Fi Local et scannez le QR code.' },
-      { badge: '02', title: 'Tailscale HTTPS (Recommandé à distance)', desc: 'Lancez .\\scripts\\setup-tailscale-windows.ps1 pour une URL HTTPS fixe en 4G/5G.' },
+      { badge: '02', title: 'Tailscale HTTPS (Recommandé à distance)', desc: 'Lancez .\\scripts\\setup-tailscale-windows.ps1 pour une URL HTTPS fixe partout.' },
       { badge: '03', title: 'Tunnel Cloudflare ou Cloud 24h', desc: 'Tunnel HTTPS gratuit en 1 clic ou votre projet Supabase gratuit même PC éteint.' },
     ],
   },
   {
     kicker: 'ÉTAPE 2 / 3 · QR CODE & TOIETMOI.APK',
-    title: 'Envoyer le lien vers notre APK Android',
+    title: 'Scanner ou envoyer le lien d’invitation',
+    image: '/desktop/assets/guide-02-qr.svg',
     rows: [
-      { badge: 'QR', title: 'QR Code généré localement', desc: 'Aucun service tiers : votre code secret couple reste 100% privé.' },
-      { badge: '📋', title: 'Copier le lien d’invitation', desc: 'Collez-le dans l’onglet « Lien & Aide » de ToiEtMoi.apk sur Android.' },
-      { badge: '🔔', title: 'Notifications Toast Windows 11', desc: 'Chaque mot du matin (ou programmé à 07:30) déclenche une alerte native.' },
+      { badge: 'QR', title: 'QR Code généré localement', desc: 'Contient votre adresse PC et le Code secret couple (zéro service tiers).' },
+      { badge: '📋', title: 'Copier le lien vers ToiEtMoi.apk', desc: 'Collez-le dans « Lien & Aide » de l’app Android : tout se remplit seul.' },
+      { badge: '🔔', title: 'Notifications Toast Windows 11', desc: 'Chaque mot du matin déclenche une notification native Windows 11.' },
     ],
   },
   {
-    kicker: 'ÉTAPE 3 / 3 · PERSONNALISATION FLUENT & MOBILE',
-    title: 'Fond Windows adaptatif & icône mobile perso',
+    kicker: 'ÉTAPE 3 / 3 · DÉCOR J1/J2 & ICÔNE MOBILE',
+    title: 'Personnaliser votre univers à deux',
+    image: '/desktop/assets/guide-03-mobile.svg',
     rows: [
-      { badge: '🖼', title: 'Tiroir Décor J1 · Moi / J2 · Elle', desc: 'Change le vrai fond d’écran Windows 11 (Illustration / Duo / Mosaïque) + palette Mica.' },
-      { badge: '♡', title: 'Icône Android personnalisée', desc: 'Dans ToiEtMoi.apk, choisissez Cœur Rose, Lune Dorée, Étoile ou Infini.' },
-      { badge: '⊞', title: 'Menu Démarrer Flottant Centré', desc: 'Cliquez sur le cœur dans la barre des tâches centrée pour lancer vos apps Windows.' },
+      { badge: '♡', title: 'Languette « ♡ Votre décor » en haut', desc: 'Bascule le vrai fond Windows 11 (Illustration / Duo / Mosaïque) + palette Mica.' },
+      { badge: 'APK', title: 'Icône Android personnalisée', desc: 'Dans ToiEtMoi.apk, choisissez Cœur Rose, Lune Dorée, Étoile ou Infini.' },
+      { badge: '⊞', title: 'Menu Démarrer Flottant Centré', desc: 'Cliquez sur le cœur de la barre des tâches centrée pour vos apps Windows.' },
     ],
   },
 ];
@@ -73,8 +76,8 @@ const WIN_PINNED_APPS = [
   { id: 'browser', title: 'Navigateur', subtitle: 'Web Windows', icon: '🌐', color: '#C5B4E3' },
   { id: 'files', title: 'Explorateur', subtitle: 'Fichiers', icon: '📁', color: '#E8C187' },
   { id: 'terminal', title: 'Terminal', subtitle: 'Windows Terminal', icon: '>_', color: '#A3D9B8' },
-  { id: 'music', title: 'Musique', subtitle: 'Lecteur Média', icon: '♫', color: '#F2B8CC' },
-  { id: 'photos', title: 'Photos', subtitle: 'Galerie Win11', icon: '🖼', color: '#75BBFE' },
+  { id: 'music', title: 'Musique', subtitle: 'Lecteur Média', icon: '♫', color: '#EAB5CA' },
+  { id: 'photos', title: 'Photos', subtitle: 'Galerie Win11', icon: '🖼', color: '#A7C7E7' },
   { id: 'settings', title: 'Paramètres', subtitle: 'Windows 11', icon: '⚙', color: '#DCD2D8' },
 ];
 
@@ -84,19 +87,20 @@ export default function App() {
   const [dateText, setDateText] = useState('Samedi 28 novembre');
   const [taglineText, setTaglineText] = useState('Une soirée dans notre petit univers.');
 
-  // États UI Windows 11 Fluent
+  // États UI fidèles au nouveau design Linux v2.2.0 sauce Windows 11 Fluent
+  const [decorDrawerOpen, setDecorDrawerOpen] = useState(false);
+  const [decorOwnerFilter, setDecorOwnerFilter] = useState<'all' | 'p1' | 'p2'>('all');
+  const [cardOwnerFilter, setCardOwnerFilter] = useState<'all' | 'p1' | 'p2'>('all');
   const [startMenuOpen, setStartMenuOpen] = useState(false);
   const [startSearch, setStartSearch] = useState('');
   const [showPairingModal, setShowPairingModal] = useState(false);
   const [showHelpSlides, setShowHelpSlides] = useState(false);
   const [helpSlideIdx, setHelpSlideIdx] = useState(0);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
-  const [showDecorModal, setShowDecorModal] = useState(false);
   const [slideIdx, setSlideIdx] = useState(0);
-  const [slideshowPlaying, setSlideshowPlaying] = useState(true);
   const [toast, setToast] = useState('');
 
-  // Formulaire de configuration à distance
+  // Configuration distante & QR
   const [remoteMode, setRemoteMode] = useState<'lan' | 'tunnel' | 'supabase' | 'custom'>('lan');
   const [customUrl, setCustomUrl] = useState('');
   const [sbUrl, setSbUrl] = useState('');
@@ -107,10 +111,9 @@ export default function App() {
 
   const notify = (msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast(''), 4200);
+    window.setTimeout(() => setToast(''), 4000);
   };
 
-  // Horloge temps réel en français
   useEffect(() => {
     const tick = () => {
       const now = new Date();
@@ -137,25 +140,32 @@ export default function App() {
     return () => window.clearInterval(t);
   }, []);
 
-  // Synchronisation avec le démon local babe-kde-syncd (:8765)
+  const applyPaletteToCss = (pal?: Record<string, string>) => {
+    if (!pal) return;
+    const root = document.documentElement.style;
+    if (pal.cardBg) root.setProperty('--win-card', pal.cardBg);
+    if (pal.cardBgAlt) root.setProperty('--win-card-alt', pal.cardBgAlt);
+    if (pal.cardBorder) root.setProperty('--win-border', pal.cardBorder);
+    if (pal.pillBg) root.setProperty('--win-pill', pal.pillBg);
+    if (pal.pillHover) root.setProperty('--win-pill-hover', pal.pillHover);
+    if (pal.accent) root.setProperty('--win-accent', pal.accent);
+    if (pal.accentHover) root.setProperty('--win-accent-hover', pal.accentHover);
+    if (pal.accentText) root.setProperty('--win-accent-text', pal.accentText);
+    if (pal.windowBg) root.setProperty('--win-bg', pal.windowBg);
+  };
+
   const fetchState = async () => {
     try {
       const r = await fetch('/api/state');
       if (!r.ok) return;
       const data = (await r.json()) as DesktopState;
       setState(data);
+      applyPaletteToCss(data.palette);
       if (data.pairing) {
         setRemoteMode(data.pairing.mode || 'lan');
         setCustomUrl((prev) => prev || data.pairing.customPublicUrl || '');
         setSbUrl((prev) => prev || data.pairing.supabaseUrl || '');
         setHostedUrl((prev) => prev || data.pairing.hostedCompanionBaseUrl || '');
-      }
-      // Applique la palette Mica adaptative en temps réel sur les variables CSS
-      if (data.palette) {
-        const root = document.documentElement.style;
-        if (data.palette.accent) root.setProperty('--win-accent', data.palette.accent);
-        if (data.palette.accentHover) root.setProperty('--win-accent-hover', data.palette.accentHover);
-        if (data.palette.windowBg) root.setProperty('--win-bg', data.palette.windowBg);
       }
     } catch {
       // ignore offline
@@ -168,15 +178,20 @@ export default function App() {
     return () => window.clearInterval(t);
   }, []);
 
-  // Diaporama automatique
-  useEffect(() => {
-    const count = state?.photos?.length || 0;
-    if (!slideshowPlaying || count <= 1) return;
-    const t = window.setInterval(() => setSlideIdx((i) => (i + 1) % count), 8000);
-    return () => window.clearInterval(t);
-  }, [slideshowPlaying, state?.photos?.length]);
+  const allPhotos = state?.photos || [];
+  const p1Photos = allPhotos.filter((p) => p.owner === 'p1');
+  const p2Photos = allPhotos.filter((p) => (p.owner || 'p2') !== 'p1');
+  const cardPhotos =
+    cardOwnerFilter === 'all' ? allPhotos : cardOwnerFilter === 'p1' ? p1Photos : p2Photos;
+  const decorPhotos =
+    decorOwnerFilter === 'all' ? allPhotos : decorOwnerFilter === 'p1' ? p1Photos : p2Photos;
 
-  // Génération locale du QR Code (100% hors-ligne, zéro fuite de clé)
+  useEffect(() => {
+    if (cardPhotos.length <= 1) return;
+    const t = window.setInterval(() => setSlideIdx((i) => (i + 1) % cardPhotos.length), 12000);
+    return () => window.clearInterval(t);
+  }, [cardPhotos.length]);
+
   const qrUrl = state?.pairing?.companionUrl || 'http://localhost:8765/?pair=TOI-MOI-2711';
   useEffect(() => {
     QRCode.toDataURL(qrUrl, {
@@ -211,50 +226,54 @@ export default function App() {
         body: JSON.stringify({ mode }),
       });
       const d = await r.json();
-      if (d.state) setState(d.state);
-      notify(
-        mode === 'illustration'
-          ? '✨ Fond Windows 11 Illustration & palette prune appliqués.'
-          : `✨ Fond Windows 11 mode « ${mode} » + palette adaptative appliqués !`
-      );
+      if (d.state) {
+        setState(d.state);
+        applyPaletteToCss(d.state.palette);
+      }
+      notify(`✨ Fond Windows 11 (${mode}) & palette adaptative appliqués.`);
     } finally {
       setBusy(false);
     }
   };
 
-  const handleUploadLocalPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !state) return;
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const r = await fetch('/api/photos', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          pairingCode: state.pairing.code,
-          caption: file.name.replace(/\.[^.]+$/, ''),
-          imageDataUrl: String(reader.result),
-          setAsFavorite: true,
-        }),
-      });
-      const d = await r.json();
-      if (d.state) {
-        setState(d.state);
-        setSlideIdx(0);
-        notify('📸 Souvenir ajouté à votre album & synchronisé !');
-      }
-    };
-    reader.readAsDataURL(file);
+  const uploadPhotosWithOwner = (files: FileList | null, owner: 'p1' | 'p2') => {
+    if (!files || files.length === 0 || !state) return;
+    Array.from(files).forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const r = await fetch('/api/photos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            pairingCode: state.pairing.code,
+            caption: file.name.replace(/\.[^.]+$/, ''),
+            imageDataUrl: String(reader.result),
+            setAsFavorite: true,
+            owner,
+          }),
+        });
+        const d = await r.json();
+        if (d.state) {
+          setState(d.state);
+          setSlideIdx(0);
+          notify(`📸 Photo ajoutée en ${owner === 'p1' ? 'J1 · Moi' : 'J2 · Elle'} !`);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
   };
 
-  const togglePhotoOwner = async (photoId: string) => {
-    const r = await fetch('/api/photos/toggle-owner', {
+  const mutatePhoto = async (endpoint: string, photoId: string) => {
+    const r = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ photoId }),
     });
     const d = await r.json();
-    if (d.state) setState(d.state);
+    if (d.state) {
+      setState(d.state);
+      applyPaletteToCss(d.state.palette);
+    }
   };
 
   const applyRemoteConfig = async (action?: string) => {
@@ -274,11 +293,7 @@ export default function App() {
       });
       const d = await r.json();
       if (d.state) setState(d.state);
-      if (d.pairing?.tunnelError && action === 'start_tunnel') {
-        notify(`⚠️ ${d.pairing.tunnelError}`);
-      } else {
-        notify('✓ Connexion mise à jour & QR Code régénéré pour ToiEtMoi.apk !');
-      }
+      notify(d.pairing?.tunnelError ? `⚠️ ${d.pairing.tunnelError}` : '✓ Liaison & QR Code mis à jour !');
     } finally {
       setBusy(false);
     }
@@ -291,8 +306,14 @@ export default function App() {
     timeBadge: 'Exemple · 07:30',
     dateLabel: dateText,
   };
-  const photos = state?.photos || [];
-  const currentPhoto = photos.length > 0 ? photos[slideIdx % photos.length] : null;
+
+  // Correctif Linux v2.2.0 : bandeau de liaison auto-masqué dès qu'un appareil est relié
+  const isDeviceLinked =
+    (state?.messages && state.messages.length > 1) ||
+    !latestMsg.timeBadge.includes('Exemple') ||
+    (state?.pairing?.mode && state.pairing.mode !== 'lan');
+
+  const currentCardPhoto = cardPhotos.length > 0 ? cardPhotos[slideIdx % cardPhotos.length] : null;
   const filteredApps = WIN_PINNED_APPS.filter(
     (a) =>
       !startSearch.trim() ||
@@ -301,16 +322,202 @@ export default function App() {
   );
 
   return (
-    <div className="win11-stage" onClick={() => startMenuOpen && setStartMenuOpen(false)}>
-      <div className="win11-bloom b1" />
-      <div className="win11-bloom b2" />
-
+    <div
+      className="win11-stage"
+      onClick={() => {
+        if (startMenuOpen) setStartMenuOpen(false);
+        if (decorDrawerOpen) setDecorDrawerOpen(false);
+      }}
+    >
       {toast && <div className="win11-toast">{toast}</div>}
 
-      {/* EN-TÊTE ÉDITORIAL & HORLOGE WINDOWS 11 */}
+      {/* 1. LANGUETTE CŒUR RÉTRACTÉE EN HAUT AU CENTRE (Design Linux v2.2.0) */}
+      <button
+        className={`top-heart-tab ${decorDrawerOpen ? 'open' : ''}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          setDecorDrawerOpen((o) => !o);
+        }}
+      >
+        <span style={{ fontSize: 14, fontWeight: 700 }}>♡</span>
+        <span className="tab-label">Votre décor</span>
+      </button>
+
+      {/* TIROIR DÉPLIABLE "VOTRE DÉCOR, À CHACUN SA FAÇON" (J1 · Moi / J2 · Elle) */}
+      {decorDrawerOpen && (
+        <div className="decor-drawer" onClick={(e) => e.stopPropagation()}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+            <div>
+              <div className="win11-kicker" style={{ fontSize: 10, color: '#DDB6C8' }}>
+                VOTRE DÉCOR, À CHACUN SA FAÇON
+              </div>
+              <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: 24, fontWeight: 400, marginTop: 2 }}>
+                Un fond qui parle de vous.
+              </h3>
+            </div>
+            <button className="pill-btn" onClick={() => setDecorDrawerOpen(false)}>
+              ×
+            </button>
+          </div>
+
+          {/* 3 Modes de fond d'écran Windows 11 */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 12 }}>
+            {(
+              [
+                ['illustration', 'Illustration'],
+                ['duo', 'Duo (Moi + Elle)'],
+                ['mosaic', 'Mosaïque'],
+              ] as const
+            ).map(([k, lbl]) => (
+              <button
+                key={k}
+                disabled={busy}
+                className={`pill-btn ${(state?.wallpaperMode || 'illustration') === k ? 'active' : ''}`}
+                style={{ height: 34 }}
+                onClick={() => applyWallpaperMode(k)}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+
+          {/* Filtres Tous / J1 · Moi / J2 · Elle + Boutons + Moi / + Elle */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+            <button
+              className={`pill-btn ${decorOwnerFilter === 'all' ? 'active' : ''}`}
+              onClick={() => setDecorOwnerFilter('all')}
+            >
+              Tous ({allPhotos.length})
+            </button>
+            <button
+              className="pill-btn"
+              style={{
+                background: decorOwnerFilter === 'p1' ? '#C5B4E3' : undefined,
+                color: decorOwnerFilter === 'p1' ? '#241928' : undefined,
+              }}
+              onClick={() => setDecorOwnerFilter('p1')}
+            >
+              J1 · Moi ({p1Photos.length})
+            </button>
+            <button
+              className={`pill-btn ${decorOwnerFilter === 'p2' ? 'active' : ''}`}
+              onClick={() => setDecorOwnerFilter('p2')}
+            >
+              J2 · Elle ({p2Photos.length})
+            </button>
+
+            <div style={{ flex: 1 }} />
+
+            <label
+              className="accent-btn"
+              style={{ background: '#C5B4E3', color: '#241928', padding: '6px 12px', cursor: 'pointer' }}
+            >
+              + Moi
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(e) => uploadPhotosWithOwner(e.target.files, 'p1')}
+              />
+            </label>
+            <label className="accent-btn" style={{ padding: '6px 12px', cursor: 'pointer' }}>
+              + Elle
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(e) => uploadPhotosWithOwner(e.target.files, 'p2')}
+              />
+            </label>
+          </div>
+
+          {/* Grille 4 colonnes avec ★ principale, badge J1/J2 cliquable et × suppression */}
+          <div className="decor-thumb-grid">
+            {decorPhotos.length === 0 ? (
+              <div style={{ gridColumn: '1 / -1', textAlign: 'center', alignSelf: 'center', fontSize: 12, color: 'var(--win-muted)' }}>
+                Aucune photo dans cette catégorie — utilise « + Moi » ou « + Elle ».
+              </div>
+            ) : (
+              decorPhotos.map((p, idx) => {
+                const isP1 = p.owner === 'p1';
+                return (
+                  <div
+                    key={p.id}
+                    className={`decor-thumb ${isP1 ? 'p1' : 'p2'}`}
+                    onClick={() => mutatePhoto('/api/photos/promote', p.id)}
+                    title="Cliquer pour définir comme photo principale (★)"
+                  >
+                    <img src={p.imageUrl} alt={p.caption} />
+                    {idx === 0 && (
+                      <span
+                        style={{
+                          position: 'absolute',
+                          top: 4,
+                          left: 4,
+                          width: 18,
+                          height: 18,
+                          borderRadius: 9,
+                          background: 'rgba(35,25,38,0.88)',
+                          color: 'var(--win-accent)',
+                          fontSize: 10,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        ★
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        mutatePhoto('/api/photos/toggle-owner', p.id);
+                      }}
+                      style={{
+                        position: 'absolute',
+                        left: 4,
+                        bottom: 4,
+                        border: 'none',
+                        borderRadius: 6,
+                        padding: '2px 6px',
+                        fontSize: 9,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        background: isP1 ? '#C5B4E3' : '#EAB5CA',
+                        color: '#241928',
+                      }}
+                    >
+                      {isP1 ? 'J1 · Moi' : 'J2 · Elle'}
+                    </button>
+                    <button
+                      type="button"
+                      className="remove-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        mutatePhoto('/api/photos/remove', p.id);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div style={{ fontSize: 11, color: '#CBB6C3', marginTop: 10 }}>
+            Duo place Moi à gauche et Elle à droite ; clique sur le badge d&apos;une photo pour basculer.
+          </div>
+        </div>
+      )}
+
+      {/* 2. EN-TÊTE ÉDITORIAL & HORLOGE ALIGNÉE SUR LA COLONNE PHOTO */}
       <header className="win11-header">
         <div>
-          <div className="win11-kicker">TOI &amp; MOI &nbsp;/&nbsp; WINDOWS 11 FLUENT</div>
+          <div className="win11-kicker">TOI &amp; MOI &nbsp;/&nbsp; NOTRE ESPACE</div>
           <h1 className="win11-headline">
             Un peu de nous,
             <br />
@@ -322,62 +529,48 @@ export default function App() {
           <div className="win11-clock">{clockText}</div>
           <div className="win11-date">{dateText}</div>
           <div className="win11-tagline">{taglineText}</div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button className="fluent-subtle-btn" onClick={() => setShowDecorModal(true)}>
-              🎨 Décor Windows ({state?.wallpaperMode || 'illustration'})
-            </button>
-            <button
-              className="fluent-subtle-btn"
-              onClick={() => {
-                setShowHelpSlides(true);
-                setShowPairingModal(true);
-              }}
-            >
-              ? Aide connexion
-            </button>
-          </div>
         </div>
       </header>
 
-      {/* GRILLE PRINCIPALE BENTO MICA */}
-      <main className="win11-bento">
-        {/* COLONNE GAUCHE : Le mot de ce matin + Relier nos appareils */}
-        <section className="left-stack">
+      {/* 3. CORPS PRINCIPAL : CARTE MESSAGE COMPACTE + CARTE PHOTO RECTANGULAIRE 16PX + MÉDIA */}
+      <main className="win11-main">
+        {/* COLONNE GAUCHE : Carte Message Compacte + Liaison auto-masquée */}
+        <section className="left-col">
           <div className="mica-card morning-card">
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span
-                    style={{
-                      width: 32,
-                      height: 32,
-                      borderRadius: 10,
-                      background: 'var(--win-accent)',
-                      color: 'var(--win-accent-text)',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontWeight: 700,
-                    }}
-                  >
-                    ♡
-                  </span>
-                  <span className="win11-kicker">TOI &amp; MOI</span>
-                </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <span
                   style={{
-                    background: 'rgba(255,255,255,0.08)',
-                    padding: '6px 14px',
-                    borderRadius: 999,
-                    fontSize: 12,
-                    color: '#e5d4dd',
+                    width: 32,
+                    height: 32,
+                    borderRadius: 10,
+                    background: 'var(--win-accent)',
+                    color: 'var(--win-accent-text)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontWeight: 700,
                   }}
                 >
-                  {latestMsg.timeBadge}
+                  ♡
                 </span>
+                <span className="win11-kicker">TOI &amp; MOI</span>
               </div>
+              <span
+                style={{
+                  background: 'var(--win-pill)',
+                  padding: '6px 14px',
+                  borderRadius: 999,
+                  fontSize: 12,
+                  color: '#F2E6EC',
+                }}
+              >
+                {latestMsg.timeBadge}
+              </span>
+            </div>
 
-              <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: 32, fontWeight: 400, marginTop: 18 }}>
+            <div>
+              <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: 32, fontWeight: 400 }}>
                 Le mot de ce matin
               </h2>
               <p style={{ fontSize: 13, color: 'var(--win-muted)', marginTop: 4 }}>{latestMsg.senderNote}</p>
@@ -388,132 +581,217 @@ export default function App() {
             <div
               style={{
                 borderTop: '1px solid var(--win-border)',
-                paddingTop: 14,
+                paddingTop: 12,
                 display: 'flex',
-                justifyContent: 'space-between',
                 alignItems: 'center',
+                gap: 12,
                 fontSize: 12,
               }}
             >
-              <span style={{ color: 'var(--win-muted)' }}>À garder près de soi · Notifications Toast actives</span>
-              <button className="fluent-subtle-btn" onClick={() => setShowHistoryModal(true)}>
-                Tous les messages ({state?.messages?.length || 1})
+              <span style={{ color: 'var(--win-muted)' }}>À garder près de soi.</span>
+              <div style={{ flex: 1 }} />
+              {isDeviceLinked && (
+                <button
+                  className="pill-btn"
+                  style={{ borderRadius: 999, color: 'var(--win-accent)' }}
+                  onClick={() => {
+                    setShowHelpSlides(false);
+                    setShowPairingModal(true);
+                  }}
+                >
+                  ♡ Liaison
+                </button>
+              )}
+              <button
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#EAE0E5',
+                  fontSize: 13,
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                }}
+                onClick={() => setShowHistoryModal(true)}
+              >
+                Tous les messages
               </button>
             </div>
           </div>
 
-          <div className="mica-card pairing-card">
-            <div>
-              <div style={{ fontSize: 16, fontWeight: 600 }}>Un rendez-vous chaque matin</div>
-              <div style={{ fontSize: 12, color: 'var(--win-muted)', marginTop: 4 }}>
-                Elle t&apos;écrit depuis <strong>ToiEtMoi.apk</strong> ou la Web App — son mot apparaît sur Windows 11.
-              </div>
-            </div>
-            <button
-              className="fluent-primary-btn"
-              onClick={() => {
-                setShowHelpSlides(false);
-                setShowPairingModal(true);
+          {/* Bandeau de liaison (s'efface automatiquement dès que l'appareil est relié — correctif Linux v2.2.0) */}
+          {!isDeviceLinked && (
+            <div
+              className="mica-card"
+              style={{
+                padding: '20px 26px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 16,
               }}
             >
-              Relier nos appareils
-            </button>
-          </div>
-        </section>
-
-        {/* COLONNE DROITE : Cadre Photo Diaporama J1/J2 + Lecteur Média Windows */}
-        <section className="right-stack">
-          <div className="mica-card photo-card">
-            <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="win11-kicker" style={{ fontSize: 10 }}>
-                LE PLUS BEAU DU DÉCOR
-              </span>
-              <button className="fluent-subtle-btn" onClick={() => setShowDecorModal(true)}>
-                ⊞ Album ({photos.length})
+              <div>
+                <div style={{ fontSize: 16, fontWeight: 600 }}>Un rendez-vous chaque matin</div>
+                <div style={{ fontSize: 12, color: 'var(--win-muted)', marginTop: 4, lineHeight: 1.35 }}>
+                  Elle t&apos;écrit depuis son téléphone (ToiEtMoi.apk).
+                  <br />
+                  Son message apparaît sur ton bureau Windows 11.
+                </div>
+              </div>
+              <button
+                className="accent-btn"
+                style={{ padding: '12px 18px', borderRadius: 12 }}
+                onClick={() => {
+                  setShowHelpSlides(false);
+                  setShowPairingModal(true);
+                }}
+              >
+                Relier nos appareils
               </button>
             </div>
+          )}
+        </section>
 
-            <div className="oval-frame" onClick={() => setShowDecorModal(true)}>
-              {currentPhoto ? (
-                <img key={currentPhoto.id} src={currentPhoto.imageUrl} alt={currentPhoto.caption} />
-              ) : (
-                <div style={{ padding: 20 }}>
-                  <div style={{ fontSize: 24, marginBottom: 8 }}>🖼</div>
-                  <div style={{ fontSize: 15, fontWeight: 500 }}>Votre photo à deux</div>
-                  <div className="win11-kicker" style={{ fontSize: 9, marginTop: 8 }}>
-                    CLIQUER POUR AJOUTER
-                  </div>
-                </div>
-              )}
+        {/* COLONNE DROITE : "LES PHOTOS QUI COMPTENT — Toi, tout simplement." + Lecteur Média */}
+        <section className="right-col">
+          <div className="mica-card photo-card-v2">
+            {/* En-tête + Sélecteur discret Tous / Moi / Elle */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              <span className="win11-kicker" style={{ fontSize: 10, color: 'var(--win-accent)' }}>
+                LES PHOTOS QUI COMPTENT
+              </span>
+              <div style={{ flex: 1 }} />
+              {(
+                [
+                  ['all', 'Tous'],
+                  ['p1', 'Moi'],
+                  ['p2', 'Elle'],
+                ] as const
+              ).map(([k, lbl]) => {
+                const active = cardOwnerFilter === k;
+                return (
+                  <button
+                    key={k}
+                    onClick={() => {
+                      setCardOwnerFilter(k);
+                      setSlideIdx(0);
+                    }}
+                    style={{
+                      border: 'none',
+                      borderRadius: 6,
+                      padding: '3px 8px',
+                      fontSize: 10,
+                      fontWeight: active ? 600 : 400,
+                      cursor: 'pointer',
+                      background: active ? (k === 'p1' ? '#C5B4E3' : 'var(--win-accent)') : 'var(--win-pill)',
+                      color: active ? 'var(--win-accent-text)' : '#D6C4CE',
+                    }}
+                  >
+                    {lbl}
+                  </button>
+                );
+              })}
             </div>
 
-            <div style={{ textAlign: 'center', width: '100%' }}>
-              <div style={{ fontFamily: 'var(--font-serif)', fontSize: 25 }}>Nous, tout simplement.</div>
-              <div style={{ fontSize: 12, color: 'var(--win-muted)', marginTop: 4 }}>
-                {currentPhoto
-                  ? `${currentPhoto.owner === 'p1' ? 'J1 · Moi' : 'J2 · Elle'} — ${currentPhoto.caption}`
-                  : 'Notre petit coin à nous.'}
-              </div>
-              {photos.length > 1 && (
-                <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: 10 }}>
-                  <button
-                    className="fluent-subtle-btn"
-                    onClick={() => setSlideIdx((i) => (i - 1 + photos.length) % photos.length)}
-                  >
-                    ‹
-                  </button>
-                  <button className="fluent-subtle-btn" onClick={() => setSlideshowPlaying((p) => !p)}>
-                    {slideshowPlaying ? '⏸ Diapo' : '▶ Diapo'}
-                  </button>
-                  <button
-                    className="fluent-subtle-btn"
-                    onClick={() => setSlideIdx((i) => (i + 1) % photos.length)}
-                  >
-                    ›
-                  </button>
-                </div>
+            {/* Cadre rectangulaire arrondi 16px (Illustration couple dans un cœur OU vos photos) */}
+            <div
+              className="photo-rect-stage"
+              onClick={() => {
+                if (cardPhotos.length > 1) {
+                  setSlideIdx((i) => (i + 1) % cardPhotos.length);
+                } else {
+                  setDecorDrawerOpen(true);
+                }
+              }}
+            >
+              {currentCardPhoto ? (
+                <img
+                  key={currentCardPhoto.id}
+                  src={currentCardPhoto.imageUrl}
+                  alt={currentCardPhoto.caption}
+                  className="real-photo"
+                />
+              ) : (
+                <img
+                  src="/desktop/assets/couple-heart-illustration.svg"
+                  alt="Toi & moi illustration"
+                  className="illus-couple"
+                />
               )}
+
+              <span className="photo-stage-badge">
+                {currentCardPhoto
+                  ? `${currentCardPhoto.owner === 'p1' ? 'J1 · Moi' : 'J2 · Elle'} · ${(slideIdx % cardPhotos.length) + 1}/${cardPhotos.length}`
+                  : 'Fond illustré'}
+              </span>
+            </div>
+
+            <div style={{ fontFamily: 'var(--font-serif)', fontSize: 25, color: '#FFF1F6' }}>
+              Toi, tout simplement.
+            </div>
+
+            <label className="accent-btn" style={{ width: '100%', padding: '10px 14px', cursor: 'pointer' }}>
+              Choisir les photos affichées
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(e) =>
+                  uploadPhotosWithOwner(e.target.files, cardOwnerFilter === 'p1' ? 'p1' : 'p2')
+                }
+              />
+            </label>
+
+            <div style={{ fontSize: 11, color: '#D7BECB' }}>
+              Chaque appareil garde ses propres photos.
             </div>
           </div>
 
-          {/* Mini-Lecteur Média Windows 11 (pilote les touches médias OS) */}
-          <div className="mica-card media-card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div
+          {/* Mini-Lecteur Média Windows 11 */}
+          <div
+            className="mica-card"
+            style={{
+              padding: '13px 18px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+              <span
                 style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 12,
-                  background: 'rgba(242,184,204,0.16)',
+                  width: 36,
+                  height: 36,
+                  borderRadius: 10,
+                  background: 'var(--win-pill)',
                   color: 'var(--win-accent)',
-                  display: 'flex',
+                  display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: 18,
+                  fontSize: 16,
                 }}
               >
                 ♫
-              </div>
+              </span>
               <div>
-                <div style={{ fontSize: 14, fontWeight: 600 }}>Votre playlist à deux</div>
-                <div style={{ fontSize: 11, color: 'var(--win-muted)' }}>
-                  Contrôle Média Windows 11 · Une bande-son pour nous.
-                </div>
+                <div style={{ fontSize: 13, fontWeight: 600 }}>Votre playlist à deux</div>
+                <div style={{ fontSize: 11, color: 'var(--win-muted)' }}>Une bande-son pour nous.</div>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <button className="fluent-subtle-btn" onClick={() => launchWinApp('media_prev')} title="Précédent">
+            <div style={{ display: 'flex', gap: 5 }}>
+              <button className="pill-btn" onClick={() => launchWinApp('media_prev')}>
                 ⏮
               </button>
               <button
-                className="fluent-primary-btn"
-                style={{ borderRadius: 999, padding: '8px 14px' }}
+                className="accent-btn"
+                style={{ borderRadius: 999, padding: '7px 12px' }}
                 onClick={() => launchWinApp('media_play_pause')}
-                title="Lecture / Pause"
               >
                 ⏯
               </button>
-              <button className="fluent-subtle-btn" onClick={() => launchWinApp('media_next')} title="Suivant">
+              <button className="pill-btn" onClick={() => launchWinApp('media_next')}>
                 ⏭
               </button>
             </div>
@@ -521,49 +799,54 @@ export default function App() {
         </section>
       </main>
 
-      {/* MENU DÉMARRER FLOTTANT CENTRÉ FAÇON WINDOWS 11 */}
+      {/* MENU DÉMARRER FLOTTANT CENTRÉ WINDOWS 11 (Reprend l'illustration couple v2.2.0) */}
       {startMenuOpen && (
         <div className="win11-start-flyout" onClick={(e) => e.stopPropagation()}>
-          <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 20 }}>
-            {/* Colonne gauche du Menu Démarrer : Votre photo préférée + Toi & moi */}
+          <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 18 }}>
             <div
               style={{
-                background: 'linear-gradient(155deg, rgba(114,86,102,0.5) 0%, rgba(36,27,44,0.9) 100%)',
+                background: 'linear-gradient(155deg, rgba(114,86,102,0.45) 0%, rgba(36,27,44,0.92) 100%)',
                 borderRadius: 16,
                 padding: 16,
                 border: '1px solid var(--win-border)',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                alignItems: 'center',
-                textAlign: 'center',
               }}
             >
-              <span className="win11-kicker" style={{ fontSize: 9 }}>
-                NOTRE ESPACE · WIN 11
-              </span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="win11-kicker" style={{ fontSize: 9 }}>
+                  NOTRE ESPACE
+                </span>
+                <span style={{ color: 'var(--win-accent)' }}>♡</span>
+              </div>
+
               <div
-                className="oval-frame"
-                style={{ width: 140, height: 178, margin: '12px 0' }}
+                className="photo-rect-stage"
+                style={{ minHeight: 165, margin: '10px 0' }}
                 onClick={() => {
                   setStartMenuOpen(false);
-                  setShowDecorModal(true);
+                  setDecorDrawerOpen(true);
                 }}
               >
-                {currentPhoto ? (
-                  <img src={currentPhoto.imageUrl} alt={currentPhoto.caption} />
+                {currentCardPhoto ? (
+                  <img src={currentCardPhoto.imageUrl} alt={currentCardPhoto.caption} className="real-photo" />
                 ) : (
-                  <span style={{ fontSize: 12, padding: 10 }}>Votre photo préférée, ici ♡</span>
+                  <img
+                    src="/desktop/assets/couple-heart-illustration.svg"
+                    alt="Toi & moi"
+                    className="illus-couple"
+                  />
                 )}
               </div>
+
               <div>
-                <div style={{ fontFamily: 'var(--font-serif)', fontSize: 26 }}>Toi &amp; moi</div>
-                <div style={{ fontSize: 11, color: 'var(--win-muted)' }}>Notre petit univers.</div>
+                <div style={{ fontFamily: 'var(--font-serif)', fontSize: 28 }}>Toi &amp; moi</div>
+                <div style={{ fontSize: 12, color: 'var(--win-muted)' }}>Notre petit univers.</div>
               </div>
             </div>
 
-            {/* Colonne droite du Menu Démarrer : Recherche + Apps Windows + Nos souvenirs + Session */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
               <input
                 className="win11-input"
                 placeholder="🔍  Rechercher une application Windows 11..."
@@ -572,62 +855,47 @@ export default function App() {
                 autoFocus
               />
 
-              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--win-muted)' }}>Épinglées</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 9 }}>
                 {filteredApps.map((app) => (
                   <button
                     key={app.id}
-                    className="fluent-subtle-btn"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 10,
-                      padding: 12,
-                      textAlign: 'left',
-                      borderRadius: 14,
-                    }}
+                    className="pill-btn"
+                    style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 11, textAlign: 'left' }}
                     onClick={() => launchWinApp(app.id, app.title)}
                   >
-                    <span style={{ fontSize: 18, color: app.color }}>{app.icon}</span>
+                    <span style={{ fontSize: 17, color: app.color }}>{app.icon}</span>
                     <div>
-                      <div style={{ fontSize: 13, fontWeight: 600 }}>{app.title}</div>
+                      <div style={{ fontSize: 12, fontWeight: 600 }}>{app.title}</div>
                       <div style={{ fontSize: 10, color: 'var(--win-muted)' }}>{app.subtitle}</div>
                     </div>
                   </button>
                 ))}
               </div>
 
-              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--win-muted)' }}>Recommandations</div>
               <button
-                className="fluent-subtle-btn"
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '12px 14px',
-                  borderRadius: 14,
-                }}
+                className="pill-btn"
+                style={{ display: 'flex', justifyContent: 'space-between', padding: '11px 14px' }}
                 onClick={() => launchWinApp('souvenirs', 'Nos souvenirs')}
               >
-                <span>🖼 &nbsp; Nos souvenirs — Dossier Images ({photos.length} photos)</span>
+                <span>🖼 &nbsp; Nos souvenirs — Dossier Images ({allPhotos.length} photos)</span>
                 <span style={{ color: 'var(--win-accent)' }}>Ouvrir ›</span>
               </button>
 
               <div
                 style={{
                   borderTop: '1px solid var(--win-border)',
-                  paddingTop: 12,
+                  paddingTop: 11,
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
                 }}
               >
-                <span style={{ fontSize: 12, color: 'var(--win-mint)' }}>● Session Windows 11 · Fluent Mica</span>
+                <span style={{ fontSize: 11, color: 'var(--win-mint)' }}>● Session Windows 11 · Fluent Mica</span>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="fluent-subtle-btn" onClick={() => launchWinApp('lock', 'Verrouillage')}>
+                  <button className="pill-btn" onClick={() => launchWinApp('lock', 'Verrouillage')}>
                     🔒 Verrouiller
                   </button>
-                  <button className="fluent-subtle-btn" onClick={() => launchWinApp('sleep', 'Mise en veille')}>
+                  <button className="pill-btn" onClick={() => launchWinApp('sleep', 'Veille')}>
                     ☾ Veille
                   </button>
                 </div>
@@ -637,17 +905,17 @@ export default function App() {
         </div>
       )}
 
-      {/* BARRE DES TÂCHES CENTRÉE WINDOWS 11 (ACRYLIC) */}
+      {/* BARRE DES TÂCHES CENTRÉE WINDOWS 11 */}
       <footer className="win11-taskbar" onClick={(e) => e.stopPropagation()}>
-        <div className="taskbar-left">
-          <button className="fluent-subtle-btn" onClick={() => setShowDecorModal(true)}>
-            ✨ 01 · Notre espace
-          </button>
+        <div className="tb-group">
+          <span className="pill-btn active" style={{ cursor: 'default' }}>
+            01 &nbsp; Notre espace
+          </span>
         </div>
 
-        <div className="taskbar-center">
+        <div className="tb-group" style={{ justifyContent: 'center' }}>
           <button
-            className="tb-icon-btn start-heart"
+            className="tb-icon start-heart"
             title="Menu Démarrer Toi & moi"
             onClick={() => setStartMenuOpen((o) => !o)}
           >
@@ -656,7 +924,7 @@ export default function App() {
           {WIN_PINNED_APPS.map((app) => (
             <button
               key={app.id}
-              className="tb-icon-btn"
+              className="tb-icon"
               title={app.title}
               style={{ color: app.color }}
               onClick={() => launchWinApp(app.id, app.title)}
@@ -666,46 +934,55 @@ export default function App() {
           ))}
         </div>
 
-        <div className="taskbar-right">
-          <span style={{ color: 'var(--win-mint)' }}>● APK prêt</span>
-          <span>·</span>
-          <div style={{ textAlign: 'right', lineHeight: 1.15 }}>
-            <div style={{ color: 'var(--win-text)', fontWeight: 600 }}>{clockText}</div>
-            <div style={{ fontSize: 10 }}>{dateText}</div>
+        <div className="tb-group" style={{ justifyContent: 'flex-end', fontSize: 12 }}>
+          <button
+            className="pill-btn"
+            onClick={() => {
+              setShowHelpSlides(true);
+              setShowPairingModal(true);
+            }}
+          >
+            ? Aide
+          </button>
+          <div style={{ textAlign: 'right', lineHeight: 1.15, marginLeft: 4 }}>
+            <div style={{ fontWeight: 600 }}>{clockText}</div>
+            <div style={{ fontSize: 10, color: 'var(--win-muted)' }}>{dateText}</div>
           </div>
         </div>
       </footer>
 
-      {/* MODALE : RELIER NOS APPAREILS + SLIDES & RANGÉES D'AIDE WINDOWS 11 */}
+      {/* MODALE : RELIER NOS APPAREILS + SLIDES D'AIDE ILLUSTRÉS */}
       {showPairingModal && (
         <div className="win11-modal-backdrop" onClick={() => setShowPairingModal(false)}>
           <div className="win11-modal" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <div>
-                <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: 26, fontWeight: 400 }}>
-                  Relier Windows 11 au téléphone
+                <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: 24, fontWeight: 400 }}>
+                  Relier nos appareils (Windows 11 ↔ ToiEtMoi.apk)
                 </h3>
                 <p style={{ fontSize: 12, color: 'var(--win-muted)' }}>
-                  Compatible avec notre APK <strong>ToiEtMoi.apk</strong> et la PWA mobile
+                  Exactement le même protocole sécurisé et la même APK Android.
                 </p>
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
-                  className={`fluent-subtle-btn ${showHelpSlides ? 'active' : ''}`}
+                  className={`pill-btn ${showHelpSlides ? 'active' : ''}`}
                   onClick={() => setShowHelpSlides((v) => !v)}
                 >
                   {showHelpSlides ? '← Retour QR' : '? Slides d’aide'}
                 </button>
-                <button className="fluent-subtle-btn" onClick={() => setShowPairingModal(false)}>
-                  ✕
+                <button className="pill-btn" onClick={() => setShowPairingModal(false)}>
+                  ×
                 </button>
               </div>
             </div>
 
             {showHelpSlides ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span className="win11-kicker">{WIN_HELP_SLIDES[helpSlideIdx].kicker}</span>
+                  <span className="win11-kicker" style={{ fontSize: 10, color: 'var(--win-accent)' }}>
+                    {WIN_HELP_SLIDES[helpSlideIdx].kicker}
+                  </span>
                   <div style={{ display: 'flex', gap: 6 }}>
                     {WIN_HELP_SLIDES.map((_, idx) => (
                       <span
@@ -717,16 +994,34 @@ export default function App() {
                           borderRadius: 99,
                           background: helpSlideIdx === idx ? 'var(--win-accent)' : 'rgba(255,255,255,0.2)',
                           cursor: 'pointer',
-                          transition: 'width 0.2s ease',
                         }}
                       />
                     ))}
                   </div>
                 </div>
 
-                <h4 style={{ fontFamily: 'var(--font-serif)', fontSize: 22, fontWeight: 400 }}>
+                <h4 style={{ fontFamily: 'var(--font-serif)', fontSize: 21, fontWeight: 400 }}>
                   {WIN_HELP_SLIDES[helpSlideIdx].title}
                 </h4>
+
+                <div
+                  style={{
+                    height: 136,
+                    borderRadius: 16,
+                    background: '#1B1522',
+                    border: '1px solid var(--win-border)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: 8,
+                  }}
+                >
+                  <img
+                    src={WIN_HELP_SLIDES[helpSlideIdx].image}
+                    alt={WIN_HELP_SLIDES[helpSlideIdx].title}
+                    style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }}
+                  />
+                </div>
 
                 {WIN_HELP_SLIDES[helpSlideIdx].rows.map((row) => (
                   <div
@@ -734,59 +1029,59 @@ export default function App() {
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 14,
-                      padding: 14,
-                      borderRadius: 14,
-                      background: 'rgba(18, 13, 24, 0.72)',
+                      gap: 12,
+                      padding: 12,
+                      borderRadius: 13,
+                      background: 'rgba(18, 13, 24, 0.76)',
                       border: '1px solid var(--win-border)',
                     }}
                   >
                     <span
                       style={{
-                        width: 38,
-                        height: 38,
-                        borderRadius: 11,
+                        width: 34,
+                        height: 34,
+                        borderRadius: 10,
                         background: 'var(--win-accent)',
                         color: 'var(--win-accent-text)',
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         fontWeight: 700,
-                        fontSize: 13,
+                        fontSize: 12,
                         flexShrink: 0,
                       }}
                     >
                       {row.badge}
                     </span>
                     <div>
-                      <div style={{ fontSize: 13, fontWeight: 600 }}>{row.title}</div>
-                      <div style={{ fontSize: 12, color: 'var(--win-muted)', marginTop: 2 }}>{row.desc}</div>
+                      <div style={{ fontSize: 12, fontWeight: 600 }}>{row.title}</div>
+                      <div style={{ fontSize: 11, color: 'var(--win-muted)', marginTop: 2 }}>{row.desc}</div>
                     </div>
                   </div>
                 ))}
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
                   <button
-                    className="fluent-subtle-btn"
+                    className="pill-btn"
                     disabled={helpSlideIdx === 0}
                     onClick={() => setHelpSlideIdx((i) => Math.max(0, i - 1))}
                   >
                     ← Précédent
                   </button>
                   <button
-                    className="fluent-primary-btn"
+                    className="accent-btn"
                     onClick={() =>
                       helpSlideIdx < WIN_HELP_SLIDES.length - 1
                         ? setHelpSlideIdx((i) => i + 1)
                         : setShowHelpSlides(false)
                     }
                   >
-                    {helpSlideIdx < WIN_HELP_SLIDES.length - 1 ? 'Slide suivant →' : 'Configurer maintenant'}
+                    {helpSlideIdx < WIN_HELP_SLIDES.length - 1 ? 'Étape suivante →' : 'Configurer maintenant'}
                   </button>
                 </div>
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
                   {(
                     [
@@ -798,7 +1093,7 @@ export default function App() {
                   ).map(([key, label]) => (
                     <button
                       key={key}
-                      className={`fluent-subtle-btn ${remoteMode === key ? 'active' : ''}`}
+                      className={`pill-btn ${remoteMode === key ? 'active' : ''}`}
                       onClick={() => {
                         setRemoteMode(key);
                         if (key === 'lan') applyRemoteConfig();
@@ -811,11 +1106,11 @@ export default function App() {
 
                 {remoteMode === 'tunnel' && (
                   <button
-                    className="fluent-primary-btn"
+                    className="accent-btn"
                     disabled={busy}
                     onClick={() => applyRemoteConfig('start_tunnel')}
                   >
-                    🚀 Activer le Tunnel HTTPS Cloudflare &amp; Générer le QR
+                    🚀 Activer le Tunnel HTTPS Cloudflare &amp; Générer QR
                   </button>
                 )}
 
@@ -827,7 +1122,7 @@ export default function App() {
                       onChange={(e) => setCustomUrl(e.target.value)}
                       placeholder="https://mon-pc.tailXXXX.ts.net"
                     />
-                    <button className="fluent-primary-btn" disabled={busy} onClick={() => applyRemoteConfig()}>
+                    <button className="accent-btn" disabled={busy} onClick={() => applyRemoteConfig()}>
                       Appliquer
                     </button>
                   </div>
@@ -854,13 +1149,13 @@ export default function App() {
                       onChange={(e) => setHostedUrl(e.target.value)}
                       placeholder="URL PWA hébergée (optionnel)"
                     />
-                    <button className="fluent-primary-btn" disabled={busy} onClick={() => applyRemoteConfig()}>
-                      Enregistrer Cloud 24h &amp; Générer QR
+                    <button className="accent-btn" disabled={busy} onClick={() => applyRemoteConfig()}>
+                      Enregistrer Cloud 24h &amp; QR
                     </button>
                   </div>
                 )}
 
-                <div style={{ display: 'flex', gap: 18, alignItems: 'center', marginTop: 6 }}>
+                <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginTop: 4 }}>
                   <div
                     style={{
                       background: '#FAF5F7',
@@ -874,7 +1169,7 @@ export default function App() {
                   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <div
                       style={{
-                        background: 'rgba(16,12,22,0.7)',
+                        background: 'rgba(18,13,24,0.75)',
                         padding: 12,
                         borderRadius: 12,
                         border: '1px solid var(--win-border)',
@@ -890,16 +1185,16 @@ export default function App() {
                     </div>
                     <div style={{ display: 'flex', gap: 8 }}>
                       <button
-                        className="fluent-primary-btn"
+                        className="accent-btn"
                         style={{ flex: 1 }}
                         onClick={() => {
                           navigator.clipboard.writeText(qrUrl);
-                          notify('📋 Lien copié ! Envoie-le à ta petite amie pour ToiEtMoi.apk.');
+                          notify('📋 Lien copié pour ToiEtMoi.apk !');
                         }}
                       >
                         📋 Copier le lien
                       </button>
-                      <button className="fluent-subtle-btn" onClick={() => applyRemoteConfig('regenerate_code')}>
+                      <button className="pill-btn" onClick={() => applyRemoteConfig('regenerate_code')}>
                         ↻ Nouveau code
                       </button>
                     </div>
@@ -911,97 +1206,16 @@ export default function App() {
         </div>
       )}
 
-      {/* MODALE : DÉCOR WINDOWS 11 (FOND D'ÉCRAN ADAPTATIF & ALBUM J1/J2) */}
-      {showDecorModal && (
-        <div className="win11-modal-backdrop" onClick={() => setShowDecorModal(false)}>
-          <div className="win11-modal" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <div>
-                <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: 26, fontWeight: 400 }}>
-                  Décor Windows 11 &amp; Album J1 / J2
-                </h3>
-                <p style={{ fontSize: 12, color: 'var(--win-muted)' }}>
-                  Change le vrai fond d&apos;écran Windows 11 et extrait automatiquement la palette Mica.
-                </p>
-              </div>
-              <button className="fluent-subtle-btn" onClick={() => setShowDecorModal(false)}>
-                ✕
-              </button>
-            </div>
-
-            <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-              {(['illustration', 'duo', 'mosaic'] as const).map((m) => (
-                <button
-                  key={m}
-                  disabled={busy}
-                  className={`fluent-subtle-btn ${state?.wallpaperMode === m ? 'active' : ''}`}
-                  onClick={() => applyWallpaperMode(m)}
-                >
-                  {m === 'illustration' ? '✨ Illustration 4K' : m === 'duo' ? '💑 Duo (J1 + J2)' : '⊞ Mosaïque'}
-                </button>
-              ))}
-              <label className="fluent-primary-btn" style={{ marginLeft: 'auto', cursor: 'pointer' }}>
-                + Ajouter une photo
-                <input type="file" accept="image/*" hidden onChange={handleUploadLocalPhoto} />
-              </label>
-            </div>
-
-            {photos.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: 30, color: 'var(--win-muted)', fontSize: 13 }}>
-                Ajoute une photo ici ou depuis ToiEtMoi.apk pour activer les modes Duo et Mosaïque.
-              </div>
-            ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 12 }}>
-                {photos.map((p, idx) => (
-                  <div
-                    key={p.id}
-                    style={{
-                      background: 'rgba(18,13,24,0.75)',
-                      borderRadius: 14,
-                      overflow: 'hidden',
-                      border: '1px solid var(--win-border)',
-                    }}
-                  >
-                    <img
-                      src={p.imageUrl}
-                      alt={p.caption}
-                      style={{ width: '100%', height: 120, objectFit: 'cover', cursor: 'pointer', display: 'block' }}
-                      onClick={() => {
-                        setSlideIdx(idx);
-                        setShowDecorModal(false);
-                      }}
-                    />
-                    <div style={{ padding: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {p.caption}
-                      </div>
-                      <button
-                        className="fluent-subtle-btn"
-                        style={{ padding: '3px 7px', fontSize: 10 }}
-                        onClick={() => togglePhotoOwner(p.id)}
-                        title="Basculer J1 (Moi) / J2 (Elle)"
-                      >
-                        {p.owner === 'p1' ? 'J1·Moi' : 'J2·Elle'}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* MODALE : HISTORIQUE DE TOUS LES MESSAGES */}
+      {/* MODALE : HISTORIQUE DES MESSAGES */}
       {showHistoryModal && (
         <div className="win11-modal-backdrop" onClick={() => setShowHistoryModal(false)}>
           <div className="win11-modal" onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: 26, fontWeight: 400 }}>
+              <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: 24, fontWeight: 400 }}>
                 Tous les messages du matin
               </h3>
-              <button className="fluent-subtle-btn" onClick={() => setShowHistoryModal(false)}>
-                ✕
+              <button className="pill-btn" onClick={() => setShowHistoryModal(false)}>
+                ×
               </button>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

@@ -763,6 +763,7 @@ class BabeKdeStateManager:
         caption: str,
         image_data_url: str,
         set_as_favorite: bool = False,
+        owner: str = "p2",
     ) -> Dict[str, Any]:
         if not image_data_url or not image_data_url.startswith("data:image/"):
             raise ValueError("Image invalide.")
@@ -775,13 +776,14 @@ class BabeKdeStateManager:
         file_path = self.souvenirs_dir / f"{photo_id}.{ext}"
         file_path.write_bytes(base64.b64decode(b64_data))
         local_path = str(file_path.resolve()).replace("\\", "/")
+        clean_owner = "p1" if str(owner).strip().lower() == "p1" else "p2"
 
         photo_entry: Dict[str, Any] = {
             "id": photo_id,
             "localPath": local_path,
             "caption": caption.strip() or "Notre petit coin à nous.",
             "source": "app",
-            "owner": "p2",
+            "owner": clean_owner,
             "dateLabel": format_french_date(now),
             "isFavorite": set_as_favorite,
         }
@@ -796,6 +798,29 @@ class BabeKdeStateManager:
         self.save_state()
         self.send_desktop_notification("Nouveau souvenir partagé", photo_entry["caption"])
         return photo_entry
+
+    def promote_photo(self, photo_id: str) -> Optional[Dict[str, Any]]:
+        photos = self.state.get("photos", [])
+        for idx, p in enumerate(photos):
+            if p.get("id") == photo_id:
+                item = photos.pop(idx)
+                photos.insert(0, item)
+                self.state["photos"] = photos
+                self.state["favoritePhoto"] = item
+                self.save_state()
+                return item
+        return None
+
+    def remove_photo(self, photo_id: str) -> bool:
+        photos = self.state.get("photos", [])
+        remaining = [p for p in photos if p.get("id") != photo_id]
+        if len(remaining) == len(photos):
+            return False
+        self.state["photos"] = remaining
+        if self.state.get("favoritePhoto", {}) and self.state["favoritePhoto"].get("id") == photo_id:
+            self.state["favoritePhoto"] = remaining[0] if remaining else None
+        self.save_state()
+        return True
 
     def scan_local_souvenirs_folder(self) -> int:
         if not self.souvenirs_dir.exists():
@@ -1066,8 +1091,14 @@ def create_http_handler(manager: BabeKdeStateManager, rate_limiter: Optional[Aut
                 )
                 return
 
-            # Endpoints locaux réservés au bureau Windows 11 (actions OS, fond d'écran Win32, bascule J1/J2)
-            if parsed.path in ("/api/windows/launch", "/api/windows/wallpaper", "/api/photos/toggle-owner"):
+            # Endpoints locaux réservés au bureau Windows 11 (actions OS, fond d'écran Win32, bascule/promo/suppr J1/J2)
+            if parsed.path in (
+                "/api/windows/launch",
+                "/api/windows/wallpaper",
+                "/api/photos/toggle-owner",
+                "/api/photos/promote",
+                "/api/photos/remove",
+            ):
                 if not self._is_direct_local_request():
                     self._send_json({"ok": False, "error": "Action réservée au PC local."}, status=403)
                     return
@@ -1085,7 +1116,27 @@ def create_http_handler(manager: BabeKdeStateManager, rate_limiter: Optional[Aut
                     if not updated:
                         self._send_json({"ok": False, "error": "Photo introuvable"}, status=404)
                         return
+                    if manager.state.get("wallpaperMode") in ("duo", "mosaic"):
+                        manager.apply_wallpaper_mode(manager.state["wallpaperMode"])
                     self._send_json({"ok": True, "photo": updated, "state": manager.public_state_payload()})
+                    return
+                if parsed.path == "/api/photos/promote":
+                    promoted = manager.promote_photo(str(data.get("photoId", "")))
+                    if not promoted:
+                        self._send_json({"ok": False, "error": "Photo introuvable"}, status=404)
+                        return
+                    if manager.state.get("wallpaperMode") in ("duo", "mosaic"):
+                        manager.apply_wallpaper_mode(manager.state["wallpaperMode"])
+                    self._send_json({"ok": True, "photo": promoted, "state": manager.public_state_payload()})
+                    return
+                if parsed.path == "/api/photos/remove":
+                    removed = manager.remove_photo(str(data.get("photoId", "")))
+                    if not removed:
+                        self._send_json({"ok": False, "error": "Photo introuvable"}, status=404)
+                        return
+                    if manager.state.get("wallpaperMode") in ("duo", "mosaic"):
+                        manager.apply_wallpaper_mode(manager.state["wallpaperMode"])
+                    self._send_json({"ok": True, "state": manager.public_state_payload()})
                     return
 
             candidate_code = data.get("pairingCode") or self.headers.get("X-Pairing-Code")
@@ -1109,6 +1160,7 @@ def create_http_handler(manager: BabeKdeStateManager, rate_limiter: Optional[Aut
                         caption=data.get("caption", "Notre petit coin à nous."),
                         image_data_url=data.get("imageDataUrl", ""),
                         set_as_favorite=bool(data.get("setAsFavorite", False)),
+                        owner=str(data.get("owner", "p2")),
                     )
                     self._send_json({"ok": True, "photo": photo, "state": manager.public_state_payload()})
                 except ValueError as exc:

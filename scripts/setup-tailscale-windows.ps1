@@ -1,4 +1,4 @@
-﻿# =============================================================================
+# =============================================================================
 # Configuration Tailscale HTTPS sur Windows 11 pour ToiEtMoi.apk (Android)
 # Active `tailscale serve --bg 8765`, génère un code secret haute entropie
 # et affiche l'URL d'invitation HTTPS prête à coller dans l'APK Android.

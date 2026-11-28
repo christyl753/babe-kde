@@ -1,4 +1,4 @@
-﻿# =============================================================================
+# =============================================================================
 # Installation complète "Toi & moi · Notre petit univers" pour WINDOWS 11
 # - Installe Pillow (fond adaptatif) et compile les interfaces Fluent & Mobile
 # - Déploie le démon dans %LOCALAPPDATA%\ToiEtMoi (100% compatible ToiEtMoi.apk)
