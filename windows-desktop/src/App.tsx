@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 
 interface MorningMessage {
@@ -31,12 +31,211 @@ interface PairingInfo {
 }
 
 interface DesktopState {
+  coupleTitle?: string;
   pairing: PairingInfo;
   latestMessage: MorningMessage;
   messages: MorningMessage[];
   photos: SouvenirPhoto[];
   wallpaperMode?: 'illustration' | 'duo' | 'mosaic';
   palette?: Record<string, string>;
+}
+
+interface WindowsStartApp {
+  id: string;
+  title: string;
+  subtitle: string;
+}
+
+interface DockTaskItem {
+  hwnd: number;
+  title: string;
+  processName: string;
+  isActive: boolean;
+  isMinimized: boolean;
+  iconDataUrl: string;
+}
+
+interface WebView2Bridge {
+  postMessage: (value: unknown) => void;
+  addEventListener: (ev: string, cb: (e: { data: unknown }) => void) => void;
+  removeEventListener: (ev: string, cb: (e: { data: unknown }) => void) => void;
+}
+
+function getWebViewBridge(): WebView2Bridge | undefined {
+  return (window as unknown as { chrome?: { webview?: WebView2Bridge } }).chrome?.webview;
+}
+
+type VectorName =
+  | 'heart'
+  | 'globe'
+  | 'folder'
+  | 'terminal'
+  | 'music'
+  | 'image'
+  | 'sliders'
+  | 'play'
+  | 'pause'
+  | 'prev'
+  | 'next'
+  | 'lock'
+  | 'moon'
+  | 'desktop'
+  | 'grid'
+  | 'move'
+  | 'help'
+  | 'volume';
+
+function VectorIcon({
+  name,
+  size = 16,
+  color = 'currentColor',
+}: {
+  name: VectorName;
+  size?: number;
+  color?: string;
+}) {
+  const common = {
+    width: size,
+    height: size,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: color,
+    strokeWidth: 1.85,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    style: { flexShrink: 0, display: 'block' },
+  };
+
+  switch (name) {
+    case 'heart':
+      return (
+        <svg {...common}>
+          <path d="M12 20.5s-7-4.35-9.2-8.4C1.2 9.15 2.7 5.2 6.4 4.5c2.2-.4 4.3.7 5.6 2.5 1.3-1.8 3.4-2.9 5.6-2.5 3.7.7 5.2 4.65 3.6 7.6-2.2 4.05-9.2 8.4-9.2 8.4Z" />
+        </svg>
+      );
+    case 'globe':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+        </svg>
+      );
+    case 'folder':
+      return (
+        <svg {...common}>
+          <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2.5h6.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Z" />
+        </svg>
+      );
+    case 'terminal':
+      return (
+        <svg {...common}>
+          <rect x="3" y="4.5" width="18" height="15" rx="3" />
+          <path d="m7.5 10 3 2.5-3 2.5M12.5 15h4" />
+        </svg>
+      );
+    case 'music':
+      return (
+        <svg {...common}>
+          <path d="M9 17.5V6.5l10-2v11" />
+          <circle cx="6.5" cy="17.5" r="2.5" />
+          <circle cx="16.5" cy="15.5" r="2.5" />
+        </svg>
+      );
+    case 'image':
+      return (
+        <svg {...common}>
+          <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+          <circle cx="9" cy="9.5" r="1.4" />
+          <path d="m4.5 17 4.8-4.8a1.5 1.5 0 0 1 2.1 0L14 14.8l1.6-1.6a1.5 1.5 0 0 1 2.1 0l2.8 2.8" />
+        </svg>
+      );
+    case 'sliders':
+      return (
+        <svg {...common}>
+          <path d="M4 7h16M4 12h16M4 17h16" />
+          <circle cx="9" cy="7" r="2" fill="#211926" />
+          <circle cx="15" cy="12" r="2" fill="#211926" />
+          <circle cx="10" cy="17" r="2" fill="#211926" />
+        </svg>
+      );
+    case 'play':
+      return (
+        <svg {...common} fill={color}>
+          <polygon points="7,5 19,12 7,19" stroke="none" />
+        </svg>
+      );
+    case 'pause':
+      return (
+        <svg {...common} fill={color}>
+          <rect x="6.5" y="5" width="3.8" height="14" rx="1.2" stroke="none" />
+          <rect x="13.7" y="5" width="3.8" height="14" rx="1.2" stroke="none" />
+        </svg>
+      );
+    case 'prev':
+      return (
+        <svg {...common}>
+          <path d="M6 6v12" />
+          <polygon points="18,6 9.5,12 18,18" fill={color} stroke="none" />
+        </svg>
+      );
+    case 'next':
+      return (
+        <svg {...common}>
+          <path d="M18 6v12" />
+          <polygon points="6,6 14.5,12 6,18" fill={color} stroke="none" />
+        </svg>
+      );
+    case 'lock':
+      return (
+        <svg {...common}>
+          <rect x="5" y="10.5" width="14" height="9.5" rx="2.5" />
+          <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+        </svg>
+      );
+    case 'moon':
+      return (
+        <svg {...common}>
+          <path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z" />
+        </svg>
+      );
+    case 'desktop':
+      return (
+        <svg {...common}>
+          <rect x="3" y="4.5" width="18" height="13" rx="2.5" />
+          <path d="M8 20h8M12 17.5V20" />
+        </svg>
+      );
+    case 'grid':
+      return (
+        <svg {...common}>
+          <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+          <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+          <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+          <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+        </svg>
+      );
+    case 'move':
+      return (
+        <svg {...common}>
+          <path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5" />
+        </svg>
+      );
+    case 'help':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M9.6 9.4a2.6 2.6 0 0 1 5 .8c0 1.7-2.6 2.2-2.6 3.7" />
+          <circle cx="12" cy="17.2" r="0.7" fill={color} stroke="none" />
+        </svg>
+      );
+    case 'volume':
+      return (
+        <svg {...common}>
+          <polygon points="4,9.5 8.5,9.5 13.5,5 13.5,19 8.5,14.5 4,14.5" />
+          <path d="M16.8 8.8a4.5 4.5 0 0 1 0 6.4M19.3 6.5a7.8 7.8 0 0 1 0 11" />
+        </svg>
+      );
+  }
 }
 
 type WidgetId = 'header' | 'clock' | 'morning' | 'photos' | 'media';
@@ -69,8 +268,8 @@ const WIN_HELP_SLIDES = [
     image: '/desktop/assets/guide-02-qr.svg',
     rows: [
       { badge: 'QR', title: 'QR Code généré localement', desc: 'Contient votre adresse PC et le Code secret couple (zéro service tiers).' },
-      { badge: '📋', title: 'Copier le lien vers ToiEtMoi.apk', desc: 'Collez-le dans « Lien & Aide » de l’app Android : tout se remplit seul.' },
-      { badge: '🔔', title: 'Notifications Toast Windows 11', desc: 'Chaque mot du matin déclenche une notification native Windows 11.' },
+      { badge: 'LIEN', title: 'Copier le lien vers ToiEtMoi.apk', desc: 'Collez-le dans « Lien & Aide » de l’app Android : tout se remplit seul.' },
+      { badge: 'TOAST', title: 'Notifications Toast Windows 11', desc: 'Chaque mot du matin déclenche une notification native Windows 11.' },
     ],
   },
   {
@@ -78,21 +277,42 @@ const WIN_HELP_SLIDES = [
     title: 'Personnaliser votre univers à deux',
     image: '/desktop/assets/guide-03-mobile.svg',
     rows: [
-      { badge: '♡', title: 'Languette « ♡ Votre décor » en haut', desc: 'Bascule le vrai fond Windows 11 (Illustration / Duo / Mosaïque) + couleur Windows.' },
-      { badge: '✥', title: 'Widgets ancrés sur le bureau', desc: 'Restent derrière vos fenêtres ; déplaçables via « Déplacer les widgets ».' },
+      { badge: 'DÉCOR', title: 'Languette « ♡ Votre décor » en haut', desc: 'Bascule le vrai fond Windows 11 (Illustration / Duo / Mosaïque) + couleur Windows.' },
+      { badge: '✥', title: 'Widgets ancrés sur le bureau', desc: 'Restent derrière vos fenêtres ; déplaçables et interactifs directement sur le bureau.' },
       { badge: 'APK', title: 'Icône Android personnalisée', desc: 'Dans ToiEtMoi.apk, choisissez Cœur Rose, Lune Dorée, Étoile ou Infini.' },
     ],
   },
 ];
 
-const WIN_PINNED_APPS = [
-  { id: 'browser', title: 'Navigateur', subtitle: 'Web Windows', icon: '🌐', color: '#C5B4E3' },
-  { id: 'files', title: 'Explorateur', subtitle: 'Fichiers', icon: '📁', color: '#E8C187' },
-  { id: 'terminal', title: 'Terminal', subtitle: 'Windows Terminal', icon: '>_', color: '#A3D9B8' },
-  { id: 'music', title: 'Musique', subtitle: 'Lecteur Média', icon: '♫', color: '#EAB5CA' },
-  { id: 'photos', title: 'Photos', subtitle: 'Galerie Win11', icon: '🖼', color: '#A7C7E7' },
-  { id: 'settings', title: 'Paramètres', subtitle: 'Windows 11', icon: '⚙', color: '#DCD2D8' },
+const WIN_PINNED_APPS: Array<{
+  id: string;
+  title: string;
+  subtitle: string;
+  icon: VectorName;
+  color: string;
+  match: string[];
+}> = [
+  { id: 'browser', title: 'Navigateur', subtitle: 'Web Windows', icon: 'globe', color: '#C5B4E3', match: ['msedge', 'chrome', 'firefox', 'brave', 'opera'] },
+  { id: 'files', title: 'Explorateur', subtitle: 'Fichiers', icon: 'folder', color: '#E8C187', match: ['explorer'] },
+  { id: 'terminal', title: 'Terminal', subtitle: 'Windows Terminal', icon: 'terminal', color: '#A3D9B8', match: ['windowsterminal', 'wt', 'powershell', 'pwsh', 'cmd'] },
+  { id: 'music', title: 'Musique', subtitle: 'Lecteur Média', icon: 'music', color: '#EAB5CA', match: ['spotify', 'music', 'vlc', 'foobar', 'wmplayer'] },
+  { id: 'photos', title: 'Photos', subtitle: 'Galerie Win11', icon: 'image', color: '#A7C7E7', match: ['photos'] },
+  { id: 'settings', title: 'Paramètres', subtitle: 'Windows 11', icon: 'sliders', color: '#DCD2D8', match: ['systemsettings'] },
 ];
+
+function applyPaletteToCss(pal?: Record<string, string>) {
+  if (!pal) return;
+  const root = document.documentElement.style;
+  if (pal.cardBg) root.setProperty('--win-card', pal.cardBg);
+  if (pal.cardBgAlt) root.setProperty('--win-card-alt', pal.cardBgAlt);
+  if (pal.cardBorder) root.setProperty('--win-border', pal.cardBorder);
+  if (pal.pillBg) root.setProperty('--win-pill', pal.pillBg);
+  if (pal.pillHover) root.setProperty('--win-pill-hover', pal.pillHover);
+  if (pal.accent) root.setProperty('--win-accent', pal.accent);
+  if (pal.accentHover) root.setProperty('--win-accent-hover', pal.accentHover);
+  if (pal.accentText) root.setProperty('--win-accent-text', pal.accentText);
+  if (pal.windowBg) root.setProperty('--win-bg', pal.windowBg);
+}
 
 function loadSavedOffsets(): WidgetOffsets {
   try {
@@ -106,10 +326,234 @@ function loadSavedOffsets(): WidgetOffsets {
   return DEFAULT_OFFSETS;
 }
 
+function DockBarApp() {
+  const [tasks, setTasks] = useState<DockTaskItem[]>([]);
+  const [iconsVisible, setIconsVisible] = useState(false);
+  const [coupleTitle, setCoupleTitle] = useState('Notre espace');
+  const [clockText, setClockText] = useState('14:15');
+  const [shortDateText, setShortDateText] = useState('28/11/2026');
+
+  useEffect(() => {
+    document.body.classList.add('dock-mode');
+    return () => document.body.classList.remove('dock-mode');
+  }, []);
+
+  useEffect(() => {
+    const tick = () => {
+      const now = new Date();
+      setClockText(`${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`);
+      setShortDateText(
+        `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`
+      );
+    };
+    tick();
+    const t = window.setInterval(tick, 10000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    const syncState = async () => {
+      try {
+        const r = await fetch('/api/state');
+        if (!r.ok) return;
+        const d = (await r.json()) as DesktopState;
+        applyPaletteToCss(d.palette);
+        if (d.coupleTitle) setCoupleTitle(d.coupleTitle);
+      } catch {
+        // ignore offline
+      }
+    };
+    syncState();
+    const t = window.setInterval(syncState, 4000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    const wv = getWebViewBridge();
+    if (!wv) return;
+    const onMsg = (ev: { data: unknown }) => {
+      const msg = ev.data as { type?: string; tasks?: DockTaskItem[]; iconsVisible?: boolean };
+      if (msg?.type === 'dock_state') {
+        setTasks(Array.isArray(msg.tasks) ? msg.tasks : []);
+        setIconsVisible(Boolean(msg.iconsVisible));
+      }
+    };
+    wv.addEventListener('message', onMsg);
+    return () => wv.removeEventListener('message', onMsg);
+  }, []);
+
+  const sendDockCmd = (action: string) => {
+    getWebViewBridge()?.postMessage({ type: 'dock_cmd', action });
+  };
+
+  const launchEssential = async (app: (typeof WIN_PINNED_APPS)[number]) => {
+    const existing = tasks.find((t) => app.match.some((m) => t.processName.toLowerCase().includes(m)));
+    if (existing) {
+      getWebViewBridge()?.postMessage({ type: 'task_click', hwnd: existing.hwnd });
+      return;
+    }
+    try {
+      await fetch('/api/windows/launch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: app.id }),
+      });
+    } catch {
+      // ignore
+    }
+  };
+
+  const pinnedFive = WIN_PINNED_APPS.filter((a) => a.id !== 'photos');
+
+  return (
+    <div className="toi-dock-stage">
+      <nav className="toi-dock-bar">
+        <div className="dock-left">
+          <button
+            className="dock-heart-btn"
+            title="Menu Démarrer Toi & moi (Ctrl+Shift+Espace)"
+            onClick={() => sendDockCmd('toggle_start')}
+          >
+            <VectorIcon name="heart" size={17} color="var(--win-accent-text)" />
+          </button>
+
+          <div className="dock-sep" />
+
+          {pinnedFive.map((app) => {
+            const match = tasks.find((t) => app.match.some((m) => t.processName.toLowerCase().includes(m)));
+            return (
+              <button
+                key={app.id}
+                className={`dock-icon-btn ${match?.isActive ? 'active' : ''}`}
+                title={app.title}
+                onClick={() => launchEssential(app)}
+              >
+                <VectorIcon name={app.icon} size={17} color={app.color} />
+                {match && <span className="dot-indicator" />}
+              </button>
+            );
+          })}
+
+          {tasks.length > 0 && <div className="dock-sep" />}
+
+          {tasks.slice(0, 8).map((task) => (
+            <button
+              key={task.hwnd}
+              className={`dock-icon-btn ${task.isActive ? 'active' : ''} ${task.isMinimized ? 'minimized' : ''}`}
+              title={`${task.title} (clic milieu pour fermer)`}
+              onClick={() => getWebViewBridge()?.postMessage({ type: 'task_click', hwnd: task.hwnd })}
+              onAuxClick={(e) => {
+                if (e.button === 1) {
+                  e.preventDefault();
+                  getWebViewBridge()?.postMessage({ type: 'task_close', hwnd: task.hwnd });
+                }
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                getWebViewBridge()?.postMessage({ type: 'task_close', hwnd: task.hwnd });
+              }}
+            >
+              {task.iconDataUrl ? (
+                <img src={task.iconDataUrl} alt={task.title} style={{ width: 19, height: 19, objectFit: 'contain' }} />
+              ) : (
+                <VectorIcon name="desktop" size={16} color="var(--win-text)" />
+              )}
+              <span className="dot-indicator" />
+            </button>
+          ))}
+        </div>
+
+        <div className="dock-center">
+          <button
+            className="dock-space-pill"
+            title="Afficher / libérer Notre espace"
+            onClick={() => sendDockCmd('show_desktop')}
+          >
+            <span style={{ color: 'var(--win-accent)', fontWeight: 700 }}>01</span>
+            <span>{coupleTitle}</span>
+          </button>
+
+          <button
+            className="dock-tool-pill"
+            title="Personnaliser le décor & fond Windows 11"
+            onClick={() => sendDockCmd('toggle_decor')}
+          >
+            <VectorIcon name="heart" size={13} color="var(--win-accent)" />
+            <span>Décor</span>
+          </button>
+
+          <button
+            className="dock-tool-pill"
+            title="Déplacer les widgets sur le bureau"
+            onClick={() => sendDockCmd('toggle_edit_mode')}
+          >
+            <VectorIcon name="move" size={13} />
+          </button>
+
+          <button
+            className={`dock-tool-pill ${iconsVisible ? 'active' : ''}`}
+            title={iconsVisible ? 'Masquer les icônes du bureau' : 'Afficher les icônes du bureau'}
+            onClick={() => sendDockCmd('toggle_desktop_icons')}
+          >
+            <VectorIcon name="grid" size={13} />
+          </button>
+        </div>
+
+        <div className="dock-right">
+          <button
+            className="dock-tool-pill"
+            title="Relier ToiEtMoi.apk & Guides"
+            onClick={() => sendDockCmd('open_pairing')}
+          >
+            <VectorIcon name="help" size={14} color="var(--win-accent)" />
+            <span>Aide &amp; Liaison</span>
+          </button>
+
+          <button
+            className="dock-icon-btn"
+            style={{ width: 32, height: 32 }}
+            title="Couper / Rétablir le son Windows"
+            onClick={() =>
+              fetch('/api/windows/launch', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'volume_mute' }),
+              }).catch(() => undefined)
+            }
+          >
+            <VectorIcon name="volume" size={15} color="var(--win-muted)" />
+          </button>
+
+          <button
+            className="dock-clock-btn"
+            title="Ouvrir Votre décor"
+            onClick={() => sendDockCmd('toggle_decor')}
+          >
+            <div style={{ fontSize: 12, fontWeight: 600 }}>{clockText}</div>
+            <div style={{ fontSize: 10, color: 'var(--win-muted)' }}>{shortDateText}</div>
+          </button>
+
+          <button
+            className="dock-icon-btn"
+            style={{ width: 30, height: 32 }}
+            title="Afficher le bureau (réduire les fenêtres)"
+            onClick={() => sendDockCmd('show_desktop')}
+          >
+            <VectorIcon name="desktop" size={14} color="var(--win-muted)" />
+          </button>
+        </div>
+      </nav>
+    </div>
+  );
+}
+
 export default function App() {
-  const isShellMode =
-    new URLSearchParams(window.location.search).get('mode') === 'shell' ||
-    Boolean((window as unknown as { chrome?: { webview?: unknown } }).chrome?.webview);
+  const modeParam = new URLSearchParams(window.location.search).get('mode');
+  if (modeParam === 'dock') {
+    return <DockBarApp />;
+  }
+
+  const isShellMode = modeParam === 'shell' || Boolean(getWebViewBridge());
 
   const [state, setState] = useState<DesktopState | null>(null);
   const [clockText, setClockText] = useState('21:08');
@@ -121,17 +565,26 @@ export default function App() {
   const [decorOwnerFilter, setDecorOwnerFilter] = useState<'all' | 'p1' | 'p2'>('all');
   const [cardOwnerFilter, setCardOwnerFilter] = useState<'all' | 'p1' | 'p2'>('all');
   const [startMenuOpen, setStartMenuOpen] = useState(false);
+  const [startTab, setStartTab] = useState<'favorites' | 'all'>('favorites');
   const [startSearch, setStartSearch] = useState('');
+  const [winApps, setWinApps] = useState<WindowsStartApp[]>([]);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('Toi & moi');
+
   const [showPairingModal, setShowPairingModal] = useState(false);
   const [showHelpSlides, setShowHelpSlides] = useState(false);
   const [helpSlideIdx, setHelpSlideIdx] = useState(0);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [localMsgBody, setLocalMsgBody] = useState('');
+  const [localMsgSender, setLocalMsgSender] = useState("Un message d'elle, rien que pour toi.");
+
   const [editWidgetsMode, setEditWidgetsMode] = useState(false);
   const [offsets, setOffsets] = useState<WidgetOffsets>(() => loadSavedOffsets());
   const [slideIdx, setSlideIdx] = useState(0);
   const [toast, setToast] = useState('');
 
   const dragRef = useRef<{ id: WidgetId; startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   // Configuration distante & QR
   const [remoteMode, setRemoteMode] = useState<'lan' | 'tunnel' | 'supabase' | 'custom'>('lan');
@@ -155,38 +608,72 @@ export default function App() {
     }
   }, [isShellMode]);
 
+  // Publication des hit-rects normalisés vers C# pour rendre les zones vides click-through et les widgets 100% cliquables
+  const publishHitRects = useCallback(() => {
+    const webview = getWebViewBridge();
+    if (!webview || !isShellMode) return;
+    const els = document.querySelectorAll<HTMLElement>('[data-hit-widget="true"]');
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+    const pad = 8;
+    const rects = Array.from(els).map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        l: Math.max(0, (r.left - pad) / vw),
+        t: Math.max(0, (r.top - pad) / vh),
+        r: Math.min(1, (r.right + pad) / vw),
+        b: Math.min(1, (r.bottom + pad) / vh),
+      };
+    });
+    webview.postMessage({ type: 'hit_rects', rects });
+  }, [isShellMode]);
+
   // Notifie le shell Win32 quand un menu/modale est ouvert pour accepter les clics/clavier au premier plan
   useEffect(() => {
-    const webview = (window as unknown as { chrome?: { webview?: { postMessage: (v: unknown) => void } } }).chrome?.webview;
+    const webview = getWebViewBridge();
     if (!webview) return;
     const anyOverlayOpen = startMenuOpen || decorDrawerOpen || showPairingModal || showHistoryModal || editWidgetsMode;
     webview.postMessage({ type: anyOverlayOpen ? 'overlay_open' : 'overlay_closed' });
   }, [startMenuOpen, decorDrawerOpen, showPairingModal, showHistoryModal, editWidgetsMode]);
 
-  // Écoute les actions du System Tray Windows 11 & raccourci Ctrl+Shift+Espace
+  // Écoute les actions du Dock / System Tray Windows 11 & raccourci Ctrl+Shift+Espace
   useEffect(() => {
-    const webview = (window as unknown as {
-      chrome?: {
-        webview?: {
-          addEventListener: (ev: string, cb: (e: { data: unknown }) => void) => void;
-          removeEventListener: (ev: string, cb: (e: { data: unknown }) => void) => void;
-        };
-      };
-    }).chrome?.webview;
+    const webview = getWebViewBridge();
     if (!webview) return;
 
     const onMsg = (ev: { data: unknown }) => {
       const payload = ev.data as { type?: string; action?: string };
       if (payload?.type !== 'shell_action') return;
       if (payload.action === 'toggle_start') {
+        setDecorDrawerOpen(false);
+        setShowPairingModal(false);
+        setShowHistoryModal(false);
         setStartMenuOpen((v) => !v);
       } else if (payload.action === 'toggle_decor') {
+        setStartMenuOpen(false);
+        setShowPairingModal(false);
+        setShowHistoryModal(false);
         setDecorDrawerOpen((v) => !v);
       } else if (payload.action === 'toggle_edit_mode') {
+        setStartMenuOpen(false);
+        setDecorDrawerOpen(false);
         setEditWidgetsMode((v) => !v);
       } else if (payload.action === 'open_pairing') {
+        setStartMenuOpen(false);
+        setDecorDrawerOpen(false);
         setShowHelpSlides(false);
         setShowPairingModal(true);
+      } else if (payload.action === 'open_help') {
+        setStartMenuOpen(false);
+        setDecorDrawerOpen(false);
+        setShowHelpSlides(true);
+        setShowPairingModal(true);
+      } else if (payload.action === 'close_overlays') {
+        setStartMenuOpen(false);
+        setDecorDrawerOpen(false);
+        setShowPairingModal(false);
+        setShowHistoryModal(false);
+        setEditWidgetsMode(false);
       }
     };
     webview.addEventListener('message', onMsg);
@@ -202,7 +689,7 @@ export default function App() {
     }
   }, [offsets]);
 
-  // Drag & Drop des widgets en Mode Édition
+  // Drag & Drop des widgets en Mode Édition (sans bloquer boutons/inputs/labels)
   useEffect(() => {
     if (!editWidgetsMode) return;
     const onMove = (e: MouseEvent) => {
@@ -214,6 +701,7 @@ export default function App() {
     };
     const onUp = () => {
       dragRef.current = null;
+      publishHitRects();
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -221,10 +709,12 @@ export default function App() {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [editWidgetsMode]);
+  }, [editWidgetsMode, publishHitRects]);
 
   const startDragging = (id: WidgetId, e: React.MouseEvent) => {
     if (!editWidgetsMode) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, input, textarea, label, a, select')) return;
     e.preventDefault();
     e.stopPropagation();
     dragRef.current = {
@@ -243,9 +733,7 @@ export default function App() {
   useEffect(() => {
     const tick = () => {
       const now = new Date();
-      setClockText(
-        `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-      );
+      setClockText(`${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`);
       const days = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
       const months = [
         'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
@@ -266,20 +754,6 @@ export default function App() {
     return () => window.clearInterval(t);
   }, []);
 
-  const applyPaletteToCss = (pal?: Record<string, string>) => {
-    if (!pal) return;
-    const root = document.documentElement.style;
-    if (pal.cardBg) root.setProperty('--win-card', pal.cardBg);
-    if (pal.cardBgAlt) root.setProperty('--win-card-alt', pal.cardBgAlt);
-    if (pal.cardBorder) root.setProperty('--win-border', pal.cardBorder);
-    if (pal.pillBg) root.setProperty('--win-pill', pal.pillBg);
-    if (pal.pillHover) root.setProperty('--win-pill-hover', pal.pillHover);
-    if (pal.accent) root.setProperty('--win-accent', pal.accent);
-    if (pal.accentHover) root.setProperty('--win-accent-hover', pal.accentHover);
-    if (pal.accentText) root.setProperty('--win-accent-text', pal.accentText);
-    if (pal.windowBg) root.setProperty('--win-bg', pal.windowBg);
-  };
-
   const fetchState = async () => {
     try {
       const r = await fetch('/api/state');
@@ -287,6 +761,9 @@ export default function App() {
       const data = (await r.json()) as DesktopState;
       setState(data);
       applyPaletteToCss(data.palette);
+      if (data.coupleTitle && !editingTitle) {
+        setTitleDraft(data.coupleTitle);
+      }
       if (data.pairing) {
         setRemoteMode(data.pairing.mode || 'lan');
         setCustomUrl((prev) => prev || data.pairing.customPublicUrl || '');
@@ -304,6 +781,17 @@ export default function App() {
     return () => window.clearInterval(t);
   }, []);
 
+  // Recensement des applications du Menu Démarrer Windows 11
+  useEffect(() => {
+    if (!startMenuOpen || winApps.length > 0) return;
+    fetch('/api/windows/apps')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.apps) setWinApps(d.apps);
+      })
+      .catch(() => undefined);
+  }, [startMenuOpen, winApps.length]);
+
   const allPhotos = state?.photos || [];
   const p1Photos = allPhotos.filter((p) => p.owner === 'p1');
   const p2Photos = allPhotos.filter((p) => (p.owner || 'p2') !== 'p1');
@@ -317,6 +805,37 @@ export default function App() {
     const t = window.setInterval(() => setSlideIdx((i) => (i + 1) % cardPhotos.length), 12000);
     return () => window.clearInterval(t);
   }, [cardPhotos.length]);
+
+  const latestMsg = state?.latestMessage || {
+    id: 'init',
+    body: "Coucou mon amour,\nJ'espère que tu as bien dormi.\nUn petit mot pour te rappeler que je t’aime.\nPasse une belle journée.",
+    senderNote: "Un message d'elle, rien que pour toi.",
+    timeBadge: 'Exemple · 07:30',
+    dateLabel: dateText,
+  };
+
+  const isDeviceLinked =
+    (state?.messages && state.messages.length > 1) ||
+    !latestMsg.timeBadge.includes('Exemple') ||
+    (state?.pairing?.mode && state.pairing.mode !== 'lan');
+
+  // Observer Resize + changements de layout pour mettre à jour les zones cliquables exactes
+  useEffect(() => {
+    if (!isShellMode) return;
+    const raf = window.requestAnimationFrame(publishHitRects);
+    const t = window.setTimeout(publishHitRects, 220);
+
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => publishHitRects()) : null;
+    if (ro && stageRef.current) ro.observe(stageRef.current);
+    window.addEventListener('resize', publishHitRects);
+
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(t);
+      ro?.disconnect();
+      window.removeEventListener('resize', publishHitRects);
+    };
+  }, [isShellMode, publishHitRects, offsets, isDeviceLinked, editWidgetsMode, state?.messages?.length]);
 
   const qrUrl = state?.pairing?.companionUrl || 'http://localhost:8765/?pair=TOI-MOI-2711';
   useEffect(() => {
@@ -341,6 +860,62 @@ export default function App() {
       notify('Démon local injoignable.');
     }
     setStartMenuOpen(false);
+  };
+
+  const launchStartShortcut = async (app: WindowsStartApp) => {
+    try {
+      const r = await fetch('/api/windows/launch-shortcut', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appId: app.id }),
+      });
+      if (r.ok) notify(`Ouverture de ${app.title}`);
+    } catch {
+      notify('Impossible de lancer cette application.');
+    }
+    setStartMenuOpen(false);
+  };
+
+  const saveCoupleTitle = async () => {
+    const clean = titleDraft.trim() || 'Toi & moi';
+    setEditingTitle(false);
+    try {
+      const r = await fetch('/api/couple-title', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ coupleTitle: clean }),
+      });
+      const d = await r.json();
+      if (d.state) setState(d.state);
+      notify(`✓ Titre enregistré : ${clean}`);
+    } catch {
+      notify('Erreur enregistrement du titre.');
+    }
+  };
+
+  const sendLocalMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!localMsgBody.trim()) return;
+    setBusy(true);
+    try {
+      const r = await fetch('/api/windows/local-message', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          body: localMsgBody.trim(),
+          senderNote: localMsgSender.trim() || "Un message d'elle, rien que pour toi.",
+          deliverImmediately: true,
+        }),
+      });
+      const d = await r.json();
+      if (d.state) {
+        setState(d.state);
+        setLocalMsgBody('');
+        notify('💌 Nouveau mot doux affiché sur le bureau !');
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   const applyWallpaperMode = async (mode: 'illustration' | 'duo' | 'mosaic') => {
@@ -425,29 +1000,19 @@ export default function App() {
     }
   };
 
-  const latestMsg = state?.latestMessage || {
-    id: 'init',
-    body: "Coucou mon amour,\nJ'espère que tu as bien dormi.\nUn petit mot pour te rappeler que je t’aime.\nPasse une belle journée.",
-    senderNote: "Un message d'elle, rien que pour toi.",
-    timeBadge: 'Exemple · 07:30',
-    dateLabel: dateText,
-  };
-
-  const isDeviceLinked =
-    (state?.messages && state.messages.length > 1) ||
-    !latestMsg.timeBadge.includes('Exemple') ||
-    (state?.pairing?.mode && state.pairing.mode !== 'lan');
-
   const currentCardPhoto = cardPhotos.length > 0 ? cardPhotos[slideIdx % cardPhotos.length] : null;
-  const filteredApps = WIN_PINNED_APPS.filter(
-    (a) =>
-      !startSearch.trim() ||
-      a.title.toLowerCase().includes(startSearch.toLowerCase()) ||
-      a.subtitle.toLowerCase().includes(startSearch.toLowerCase())
+  const q = startSearch.trim().toLowerCase();
+  const filteredPinned = WIN_PINNED_APPS.filter(
+    (a) => !q || a.title.toLowerCase().includes(q) || a.subtitle.toLowerCase().includes(q)
   );
+  const filteredSystemApps = winApps.filter(
+    (a) => !q || a.title.toLowerCase().includes(q) || a.subtitle.toLowerCase().includes(q)
+  );
+  const showAllAppsGrid = startTab === 'all' || q.length > 0;
 
   return (
     <div
+      ref={stageRef}
       className={`win11-stage ${isShellMode ? 'shell-mode' : ''}`}
       onClick={() => {
         if (startMenuOpen) setStartMenuOpen(false);
@@ -458,13 +1023,14 @@ export default function App() {
 
       {/* 1. LANGUETTE CŒUR RÉTRACTÉE EN HAUT AU CENTRE (Design Linux v2.2.0) */}
       <button
+        data-hit-widget="true"
         className={`top-heart-tab ${decorDrawerOpen ? 'open' : ''}`}
         onClick={(e) => {
           e.stopPropagation();
           setDecorDrawerOpen((o) => !o);
         }}
       >
-        <span style={{ fontSize: 14, fontWeight: 700 }}>♡</span>
+        <VectorIcon name="heart" size={14} color="var(--win-accent)" />
         <span className="tab-label">Votre décor</span>
       </button>
 
@@ -649,7 +1215,7 @@ export default function App() {
 
       {/* BANNIÈRE MODE ÉDITION DES WIDGETS */}
       {editWidgetsMode && (
-        <div className="edit-mode-banner" onClick={(e) => e.stopPropagation()}>
+        <div data-hit-widget="true" className="edit-mode-banner" onClick={(e) => e.stopPropagation()}>
           <span>✥ Mode Édition : glisse les widgets librement sur ton bureau Windows 11</span>
           <button
             className="pill-btn"
@@ -669,6 +1235,7 @@ export default function App() {
       {/* 2. EN-TÊTE ÉDITORIAL & HORLOGE (WIDGETS INDÉPENDANTS ANCRÉS SUR LE BUREAU) */}
       <header className="win11-header">
         <div
+          data-hit-widget="true"
           className={`desktop-widget ${editWidgetsMode ? 'editable' : ''}`}
           style={widgetStyle('header')}
           onMouseDown={(e) => startDragging('header', e)}
@@ -682,6 +1249,7 @@ export default function App() {
         </div>
 
         <div
+          data-hit-widget="true"
           className={`win11-clock-col desktop-widget ${editWidgetsMode ? 'editable' : ''}`}
           style={widgetStyle('clock')}
           onMouseDown={(e) => startDragging('clock', e)}
@@ -700,7 +1268,7 @@ export default function App() {
           style={widgetStyle('morning')}
           onMouseDown={(e) => startDragging('morning', e)}
         >
-          <div className="mica-card morning-card">
+          <div data-hit-widget="true" className="mica-card morning-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <span
@@ -713,10 +1281,9 @@ export default function App() {
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    fontWeight: 700,
                   }}
                 >
-                  ♡
+                  <VectorIcon name="heart" size={16} color="var(--win-accent-text)" />
                 </span>
                 <span className="win11-kicker">TOI &amp; MOI</span>
               </div>
@@ -784,9 +1351,10 @@ export default function App() {
 
           {!isDeviceLinked && (
             <div
+              data-hit-widget="true"
               className="mica-card"
               style={{
-                padding: '20px 26px',
+                padding: '18px 24px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
@@ -803,7 +1371,7 @@ export default function App() {
               </div>
               <button
                 className="accent-btn"
-                style={{ padding: '12px 18px', borderRadius: 12 }}
+                style={{ padding: '12px 18px', borderRadius: 12, flexShrink: 0 }}
                 onClick={() => {
                   setShowHelpSlides(false);
                   setShowPairingModal(true);
@@ -818,6 +1386,7 @@ export default function App() {
         {/* WIDGETS DROITE : PHOTO 16PX + MÉDIA WINDOWS */}
         <section className="right-col">
           <div
+            data-hit-widget="true"
             className={`mica-card photo-card-v2 desktop-widget ${editWidgetsMode ? 'editable' : ''}`}
             style={widgetStyle('photos')}
             onMouseDown={(e) => startDragging('photos', e)}
@@ -915,6 +1484,7 @@ export default function App() {
           </div>
 
           <div
+            data-hit-widget="true"
             className={`mica-card desktop-widget ${editWidgetsMode ? 'editable' : ''}`}
             style={{
               ...widgetStyle('media'),
@@ -937,39 +1507,38 @@ export default function App() {
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: 16,
                 }}
               >
-                ♫
+                <VectorIcon name="music" size={17} color="var(--win-accent)" />
               </span>
               <div>
                 <div style={{ fontSize: 13, fontWeight: 600 }}>Votre playlist à deux</div>
                 <div style={{ fontSize: 11, color: 'var(--win-muted)' }}>Une bande-son pour nous.</div>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 5 }}>
-              <button className="pill-btn" onClick={() => launchWinApp('media_prev')}>
-                ⏮
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button className="pill-btn" style={{ padding: '7px 10px' }} onClick={() => launchWinApp('media_prev')}>
+                <VectorIcon name="prev" size={14} />
               </button>
               <button
                 className="accent-btn"
                 style={{ borderRadius: 999, padding: '7px 12px' }}
                 onClick={() => launchWinApp('media_play_pause')}
               >
-                ⏯
+                <VectorIcon name="play" size={14} color="var(--win-accent-text)" />
               </button>
-              <button className="pill-btn" onClick={() => launchWinApp('media_next')}>
-                ⏭
+              <button className="pill-btn" style={{ padding: '7px 10px' }} onClick={() => launchWinApp('media_next')}>
+                <VectorIcon name="next" size={14} />
               </button>
             </div>
           </div>
         </section>
       </main>
 
-      {/* MENU FLOTTANT "TOI & MOI" (invoqué par la pilule ♡, l'icône barre système ou Ctrl+Shift+Espace) */}
+      {/* MENU FLOTTANT "TOI & MOI" (invoqué depuis le Dock, l'icône barre système ou Ctrl+Shift+Espace) */}
       {startMenuOpen && (
         <div className="win11-start-flyout" onClick={(e) => e.stopPropagation()}>
-          <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 18 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '236px 1fr', gap: 18 }}>
             <div
               style={{
                 background: 'linear-gradient(155deg, rgba(114,86,102,0.45) 0%, rgba(36,27,44,0.92) 100%)',
@@ -979,18 +1548,19 @@ export default function App() {
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
+                gap: 10,
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="win11-kicker" style={{ fontSize: 9 }}>
                   NOTRE ESPACE
                 </span>
-                <span style={{ color: 'var(--win-accent)' }}>♡</span>
+                <VectorIcon name="heart" size={15} color="var(--win-accent)" />
               </div>
 
               <div
                 className="photo-rect-stage"
-                style={{ minHeight: 165, margin: '10px 0' }}
+                style={{ minHeight: 155, position: 'relative' }}
                 onClick={() => {
                   setStartMenuOpen(false);
                   setDecorDrawerOpen(true);
@@ -1007,44 +1577,140 @@ export default function App() {
                 )}
               </div>
 
+              <label className="accent-btn" style={{ padding: '8px 12px', fontSize: 11, cursor: 'pointer' }}>
+                {currentCardPhoto ? 'Changer la photo' : 'Ajouter une photo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => uploadPhotosWithOwner(e.target.files, 'p2')}
+                />
+              </label>
+
               <div>
-                <div style={{ fontFamily: 'var(--font-serif)', fontSize: 28 }}>Toi &amp; moi</div>
-                <div style={{ fontSize: 12, color: 'var(--win-muted)' }}>Notre petit univers.</div>
+                {editingTitle ? (
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input
+                      className="win11-input"
+                      style={{ padding: '6px 9px', fontSize: 13 }}
+                      value={titleDraft}
+                      maxLength={40}
+                      autoFocus
+                      onChange={(e) => setTitleDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') saveCoupleTitle();
+                        if (e.key === 'Escape') setEditingTitle(false);
+                      }}
+                    />
+                    <button className="accent-btn" style={{ padding: '6px 10px' }} onClick={saveCoupleTitle}>
+                      OK
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <div style={{ fontFamily: 'var(--font-serif)', fontSize: 26, lineHeight: 1.1 }}>
+                      {state?.coupleTitle || 'Toi & moi'}
+                    </div>
+                    <button
+                      className="pill-btn"
+                      style={{ padding: '3px 8px', fontSize: 10 }}
+                      onClick={() => {
+                        setTitleDraft(state?.coupleTitle || 'Toi & moi');
+                        setEditingTitle(true);
+                      }}
+                    >
+                      Modifier
+                    </button>
+                  </div>
+                )}
+                <div style={{ fontSize: 12, color: 'var(--win-muted)', marginTop: 3 }}>Notre petit univers.</div>
               </div>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
-              <input
-                className="win11-input"
-                placeholder="🔍  Rechercher une application Windows 11..."
-                value={startSearch}
-                onChange={(e) => setStartSearch(e.target.value)}
-                autoFocus
-              />
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 9 }}>
-                {filteredApps.map((app) => (
-                  <button
-                    key={app.id}
-                    className="pill-btn"
-                    style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 11, textAlign: 'left' }}
-                    onClick={() => launchWinApp(app.id, app.title)}
-                  >
-                    <span style={{ fontSize: 17, color: app.color }}>{app.icon}</span>
-                    <div>
-                      <div style={{ fontSize: 12, fontWeight: 600 }}>{app.title}</div>
-                      <div style={{ fontSize: 10, color: 'var(--win-muted)' }}>{app.subtitle}</div>
-                    </div>
-                  </button>
-                ))}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input
+                  className="win11-input"
+                  placeholder="Rechercher une application Windows 11..."
+                  value={startSearch}
+                  onChange={(e) => setStartSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      if (showAllAppsGrid && filteredSystemApps.length > 0) {
+                        launchStartShortcut(filteredSystemApps[0]);
+                      } else if (filteredPinned.length > 0) {
+                        launchWinApp(filteredPinned[0].id, filteredPinned[0].title);
+                      }
+                    }
+                  }}
+                  autoFocus
+                />
+                <button
+                  className={`pill-btn ${startTab === 'favorites' && !q ? 'active' : ''}`}
+                  onClick={() => setStartTab('favorites')}
+                >
+                  Favoris
+                </button>
+                <button
+                  className={`pill-btn ${startTab === 'all' ? 'active' : ''}`}
+                  onClick={() => setStartTab('all')}
+                >
+                  Toutes ({winApps.length})
+                </button>
               </div>
+
+              {showAllAppsGrid ? (
+                <div className="start-apps-scroll">
+                  {filteredSystemApps.length === 0 ? (
+                    <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: 24, fontSize: 12, color: 'var(--win-muted)' }}>
+                      Aucune application Windows trouvée pour « {startSearch} ».
+                    </div>
+                  ) : (
+                    filteredSystemApps.map((app) => (
+                      <button
+                        key={app.id}
+                        className="pill-btn"
+                        style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: '9px 11px', textAlign: 'left', gap: 2 }}
+                        onClick={() => launchStartShortcut(app)}
+                      >
+                        <div style={{ fontSize: 12, fontWeight: 600, width: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {app.title}
+                        </div>
+                        <div style={{ fontSize: 10, color: 'var(--win-muted)', width: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {app.subtitle}
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 9 }}>
+                  {filteredPinned.map((app) => (
+                    <button
+                      key={app.id}
+                      className="pill-btn"
+                      style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 11, textAlign: 'left' }}
+                      onClick={() => launchWinApp(app.id, app.title)}
+                    >
+                      <VectorIcon name={app.icon} size={18} color={app.color} />
+                      <div>
+                        <div style={{ fontSize: 12, fontWeight: 600 }}>{app.title}</div>
+                        <div style={{ fontSize: 10, color: 'var(--win-muted)' }}>{app.subtitle}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <button
                 className="pill-btn"
-                style={{ display: 'flex', justifyContent: 'space-between', padding: '11px 14px' }}
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '11px 14px' }}
                 onClick={() => launchWinApp('souvenirs', 'Nos souvenirs')}
               >
-                <span>🖼 &nbsp; Nos souvenirs — Dossier Images ({allPhotos.length} photos)</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <VectorIcon name="image" size={15} color="var(--win-accent)" />
+                  Nos souvenirs — Dossier Images ({allPhotos.length} photos)
+                </span>
                 <span style={{ color: 'var(--win-accent)' }}>Ouvrir ›</span>
               </button>
 
@@ -1057,13 +1723,21 @@ export default function App() {
                   alignItems: 'center',
                 }}
               >
-                <span style={{ fontSize: 11, color: 'var(--win-mint)' }}>● Bureau Windows 11 · Toi &amp; moi</span>
+                <span style={{ fontSize: 11, color: 'var(--win-mint)' }}>● Bureau Windows 11 · {state?.coupleTitle || 'Toi & moi'}</span>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="pill-btn" onClick={() => launchWinApp('lock', 'Verrouillage')}>
-                    🔒 Verrouiller
+                  <button
+                    className="pill-btn"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    onClick={() => launchWinApp('lock', 'Verrouillage')}
+                  >
+                    <VectorIcon name="lock" size={13} /> Verrouiller
                   </button>
-                  <button className="pill-btn" onClick={() => launchWinApp('sleep', 'Veille')}>
-                    ☾ Veille
+                  <button
+                    className="pill-btn"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    onClick={() => launchWinApp('sleep', 'Veille')}
+                  >
+                    <VectorIcon name="moon" size={13} /> Veille
                   </button>
                 </div>
               </div>
@@ -1072,25 +1746,12 @@ export default function App() {
         </div>
       )}
 
-      {/* En mode Shell natif Windows 11 : la vraie barre des tâches Windows 11 est déjà juste en dessous !
-          On affiche simplement une discrète pilule flottante ♡ Menu en bas à gauche. */}
-      {isShellMode ? (
-        <button
-          className={`shell-launcher-fab ${startMenuOpen ? 'open' : ''}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            setStartMenuOpen((o) => !o);
-          }}
-          title="Ouvrir le menu Toi & moi (Ctrl+Shift+Espace)"
-        >
-          <span style={{ color: 'var(--win-accent)', fontWeight: 700, fontSize: 14 }}>♡</span>
-          <span>Toi &amp; moi</span>
-        </button>
-      ) : (
+      {/* En mode navigateur standalone uniquement : barre factice Windows 11 (en mode Shell natif, DockWindow est déjà affichée en bas) */}
+      {!isShellMode && (
         <footer className="win11-taskbar" onClick={(e) => e.stopPropagation()}>
           <div className="tb-group">
             <span className="pill-btn active" style={{ cursor: 'default' }}>
-              01 &nbsp; Notre espace
+              01 &nbsp; {state?.coupleTitle || 'Notre espace'}
             </span>
           </div>
 
@@ -1100,17 +1761,16 @@ export default function App() {
               title="Menu Démarrer Toi & moi"
               onClick={() => setStartMenuOpen((o) => !o)}
             >
-              ♡
+              <VectorIcon name="heart" size={17} color="var(--win-accent-text)" />
             </button>
             {WIN_PINNED_APPS.map((app) => (
               <button
                 key={app.id}
                 className="tb-icon"
                 title={app.title}
-                style={{ color: app.color }}
                 onClick={() => launchWinApp(app.id, app.title)}
               >
-                {app.icon}
+                <VectorIcon name={app.icon} size={17} color={app.color} />
               </button>
             ))}
           </div>
@@ -1229,7 +1889,7 @@ export default function App() {
                         alignItems: 'center',
                         justifyContent: 'center',
                         fontWeight: 700,
-                        fontSize: 12,
+                        fontSize: 10,
                         flexShrink: 0,
                       }}
                     >
@@ -1292,7 +1952,7 @@ export default function App() {
                     disabled={busy}
                     onClick={() => applyRemoteConfig('start_tunnel')}
                   >
-                    🚀 Activer le Tunnel HTTPS Cloudflare &amp; Générer QR
+                    Activer le Tunnel HTTPS Cloudflare &amp; Générer QR
                   </button>
                 )}
 
@@ -1371,10 +2031,10 @@ export default function App() {
                         style={{ flex: 1 }}
                         onClick={() => {
                           navigator.clipboard.writeText(qrUrl);
-                          notify('📋 Lien copié pour ToiEtMoi.apk !');
+                          notify('✓ Lien copié pour ToiEtMoi.apk !');
                         }}
                       >
-                        📋 Copier le lien
+                        Copier le lien
                       </button>
                       <button className="pill-btn" onClick={() => applyRemoteConfig('regenerate_code')}>
                         ↻ Nouveau code
@@ -1388,7 +2048,7 @@ export default function App() {
         </div>
       )}
 
-      {/* MODALE : HISTORIQUE DES MESSAGES */}
+      {/* MODALE : HISTORIQUE DES MESSAGES + ÉCRIRE UN MOT DEPUIS CE PC */}
       {showHistoryModal && (
         <div className="win11-modal-backdrop" onClick={() => setShowHistoryModal(false)}>
           <div className="win11-modal" onClick={(e) => e.stopPropagation()}>
@@ -1400,6 +2060,44 @@ export default function App() {
                 ×
               </button>
             </div>
+
+            <form
+              onSubmit={sendLocalMessage}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                padding: 14,
+                borderRadius: 14,
+                background: 'rgba(18, 13, 24, 0.72)',
+                border: '1px solid var(--win-border)',
+                marginBottom: 14,
+              }}
+            >
+              <div className="win11-kicker" style={{ fontSize: 10, color: 'var(--win-accent)' }}>
+                ÉCRIRE OU TESTER UN MOT DOUX DEPUIS CE PC
+              </div>
+              <textarea
+                className="win11-input"
+                rows={3}
+                placeholder="Écris un message qui s'affichera sur ton bureau Windows 11..."
+                value={localMsgBody}
+                onChange={(e) => setLocalMsgBody(e.target.value)}
+                style={{ resize: 'vertical' }}
+              />
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  className="win11-input"
+                  placeholder="Sous-titre (ex : Un message d'elle...)"
+                  value={localMsgSender}
+                  onChange={(e) => setLocalMsgSender(e.target.value)}
+                />
+                <button type="submit" className="accent-btn" disabled={busy || !localMsgBody.trim()} style={{ flexShrink: 0 }}>
+                  Afficher sur le bureau
+                </button>
+              </div>
+            </form>
+
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {(state?.messages || [latestMsg]).map((m) => (
                 <div

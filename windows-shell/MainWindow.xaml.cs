@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -10,6 +11,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 
@@ -17,17 +19,6 @@ namespace ToiEtMoi.DesktopShell;
 
 public partial class MainWindow : Window
 {
-    private const int GWL_EXSTYLE = -20;
-    private const int WS_EX_TOOLWINDOW = 0x00000080;
-    private const int WS_EX_APPWINDOW = 0x00040000;
-    private const int WS_EX_NOACTIVATE = 0x08000000;
-
-    private const uint SWP_NOSIZE = 0x0001;
-    private const uint SWP_NOMOVE = 0x0002;
-    private const uint SWP_NOACTIVATE = 0x0010;
-    private static readonly IntPtr HWND_BOTTOM = new(1);
-
-    private const int WM_WINDOWPOSCHANGING = 0x0046;
     private const int WM_HOTKEY = 0x0312;
     private const int WM_SYSCOMMAND = 0x0112;
     private const int SC_MINIMIZE = 0xF020;
@@ -37,61 +28,59 @@ public partial class MainWindow : Window
     private const uint MOD_SHIFT = 0x0004;
     private const uint VK_SPACE = 0x20;
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct WINDOWPOS
-    {
-        public IntPtr hwnd;
-        public IntPtr hwndInsertAfter;
-        public int x;
-        public int y;
-        public int cx;
-        public int cy;
-        public uint flags;
-    }
-
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
-    private static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
-
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
-    private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
-
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
+    private sealed class HitRect
+    {
+        public double L { get; set; }
+        public double T { get; set; }
+        public double R { get; set; }
+        public double B { get; set; }
+    }
+
     private IntPtr _hwnd;
     private HwndSource? _hwndSource;
+    private CoreWebView2Environment? _sharedEnv;
+    private DockWindow? _dockWindow;
     private NotifyIcon? _trayIcon;
-    private Icon? _generatedHeartIcon;
-    private bool _allowTemporaryForeground;
+    private System.Drawing.Icon? _generatedHeartIcon;
+    private readonly DispatcherTimer _hitTestTimer;
+    private List<HitRect> _hitRects = new();
+    private bool _hasReceivedHitRects;
+    private bool _overlayOpen;
     private bool _isClosing;
+
+    public IntPtr Handle => _hwnd;
 
     public MainWindow()
     {
         InitializeComponent();
-        FitToWorkArea();
+        FitToDesktopArea();
+
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         Loaded += MainWindow_Loaded;
+        Deactivated += MainWindow_Deactivated;
         Closing += MainWindow_Closing;
+
+        _hitTestTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(35) };
+        _hitTestTimer.Tick += (_, _) => UpdateClickThrough();
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
-        Dispatcher.Invoke(FitToWorkArea);
+        Dispatcher.Invoke(FitToDesktopArea);
     }
 
-    private void FitToWorkArea()
+    private void FitToDesktopArea()
     {
-        var wa = SystemParameters.WorkArea;
-        Left = wa.Left;
-        Top = wa.Top;
-        Width = wa.Width;
-        Height = wa.Height;
+        Left = 0;
+        Top = 0;
+        Width = SystemParameters.PrimaryScreenWidth;
+        Height = Math.Max(480, SystemParameters.PrimaryScreenHeight - DockWindow.DockHeightDip);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -100,58 +89,104 @@ public partial class MainWindow : Window
         _hwnd = new WindowInteropHelper(this).Handle;
         if (_hwnd == IntPtr.Zero) return;
 
-        // Masquer de Alt+Tab et de la barre des tâches
-        long exStyle = GetWindowLongPtr64(_hwnd, GWL_EXSTYLE).ToInt64();
-        exStyle |= WS_EX_TOOLWINDOW;
-        exStyle &= ~WS_EX_APPWINDOW;
-        SetWindowLongPtr64(_hwnd, GWL_EXSTYLE, new IntPtr(exStyle));
-
-        PinToDesktopBottom();
+        DesktopIntegration.PrepareToolWindowStyle(_hwnd);
+        DesktopIntegration.PlaceAboveDesktop(_hwnd);
 
         _hwndSource = HwndSource.FromHwnd(_hwnd);
         _hwndSource?.AddHook(WndProc);
 
-        // Raccourci global Ctrl + Shift + Espace pour ouvrir/fermer le menu flottant Toi & moi
+        // Raccourci global Ctrl + Shift + Espace pour ouvrir/fermer le menu Toi & moi
         RegisterHotKey(_hwnd, HOTKEY_ID_TOGGLE_START, MOD_CONTROL | MOD_SHIFT, VK_SPACE);
-    }
-
-    private void PinToDesktopBottom()
-    {
-        if (_hwnd == IntPtr.Zero || _allowTemporaryForeground) return;
-        SetWindowPos(_hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == WM_WINDOWPOSCHANGING && !_allowTemporaryForeground)
-        {
-            var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
-            if (pos.hwndInsertAfter != HWND_BOTTOM)
-            {
-                pos.hwndInsertAfter = HWND_BOTTOM;
-                Marshal.StructureToPtr(pos, lParam, false);
-            }
-        }
-        else if (msg == WM_SYSCOMMAND && (wParam.ToInt32() & 0xFFF0) == SC_MINIMIZE)
+        if (msg == WM_SYSCOMMAND && (wParam.ToInt32() & 0xFFF0) == SC_MINIMIZE)
         {
             // Empêcher Win+D de minimiser la couche de widgets
             handled = true;
             return IntPtr.Zero;
         }
-        else if (msg == WM_HOTKEY && wParam.ToInt32() == HOTKEY_ID_TOGGLE_START)
+        if (msg == WM_HOTKEY && wParam.ToInt32() == HOTKEY_ID_TOGGLE_START)
         {
-            SendShellAction("toggle_start");
+            TriggerOverlayAction("toggle_start");
             handled = true;
         }
         return IntPtr.Zero;
     }
 
+    private void MainWindow_Deactivated(object? sender, EventArgs e)
+    {
+        if (!_overlayOpen)
+        {
+            DesktopIntegration.PlaceAboveDesktop(_hwnd);
+        }
+    }
+
+    private void UpdateClickThrough()
+    {
+        if (_hwnd == IntPtr.Zero) return;
+
+        IntPtr fg = DesktopIntegration.GetForegroundWindow();
+        _dockWindow?.TrackExternalForeground(fg);
+
+        if (_overlayOpen)
+        {
+            DesktopIntegration.SetWindowClickThrough(_hwnd, false);
+            return;
+        }
+
+        if (!_hasReceivedHitRects)
+        {
+            DesktopIntegration.SetWindowClickThrough(_hwnd, false);
+            return;
+        }
+
+        if (!DesktopIntegration.GetCursorPos(out var pt) || !DesktopIntegration.GetWindowRect(_hwnd, out var wr))
+        {
+            return;
+        }
+
+        double width = Math.Max(1, wr.Right - wr.Left);
+        double height = Math.Max(1, wr.Bottom - wr.Top);
+        double nx = (pt.X - wr.Left) / width;
+        double ny = (pt.Y - wr.Top) / height;
+
+        if (nx < 0 || nx > 1 || ny < 0 || ny >= 1)
+        {
+            DesktopIntegration.SetWindowClickThrough(_hwnd, true);
+            return;
+        }
+
+        bool overWidget = false;
+        for (int i = 0; i < _hitRects.Count; i++)
+        {
+            var r = _hitRects[i];
+            if (nx >= r.L && nx <= r.R && ny >= r.T && ny <= r.B)
+            {
+                overWidget = true;
+                break;
+            }
+        }
+
+        DesktopIntegration.SetWindowClickThrough(_hwnd, !overWidget);
+    }
+
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         SetupTrayIcon();
+        DesktopIntegration.SetDesktopIconsVisible(false);
         await EnsureDaemonRunningAsync();
         await InitializeWebViewAsync();
-        PinToDesktopBottom();
+
+        if (_sharedEnv != null)
+        {
+            _dockWindow = new DockWindow(_sharedEnv, this);
+            _dockWindow.Show();
+        }
+
+        DesktopIntegration.PlaceAboveDesktop(_hwnd);
+        _hitTestTimer.Start();
     }
 
     private async Task EnsureDaemonRunningAsync()
@@ -170,29 +205,27 @@ public partial class MainWindow : Window
         {
             try
             {
-                var psi = new ProcessStartInfo
+                Process.Start(new ProcessStartInfo
                 {
                     FileName = "pythonw.exe",
                     Arguments = $"\"{daemonPath}\"",
                     WorkingDirectory = Path.GetDirectoryName(daemonPath) ?? Environment.CurrentDirectory,
                     CreateNoWindow = true,
                     UseShellExecute = false,
-                };
-                Process.Start(psi);
+                });
             }
             catch
             {
                 try
                 {
-                    var psi = new ProcessStartInfo
+                    Process.Start(new ProcessStartInfo
                     {
                         FileName = "python.exe",
                         Arguments = $"\"{daemonPath}\"",
                         WorkingDirectory = Path.GetDirectoryName(daemonPath) ?? Environment.CurrentDirectory,
                         CreateNoWindow = true,
                         UseShellExecute = false,
-                    };
-                    Process.Start(psi);
+                    });
                 }
                 catch { }
             }
@@ -230,10 +263,10 @@ public partial class MainWindow : Window
             );
             Directory.CreateDirectory(userDataFolder);
 
-            var env = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
-            await DesktopWebView.EnsureCoreWebView2Async(env);
+            _sharedEnv = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
+            await DesktopWebView.EnsureCoreWebView2Async(_sharedEnv);
 
-            DesktopWebView.DefaultBackgroundColor = Color.Transparent;
+            DesktopWebView.DefaultBackgroundColor = System.Drawing.Color.Transparent;
             DesktopWebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
             DesktopWebView.CoreWebView2.Settings.AreDevToolsEnabled = false;
             DesktopWebView.CoreWebView2.Settings.IsStatusBarEnabled = false;
@@ -244,19 +277,46 @@ public partial class MainWindow : Window
                 try
                 {
                     using var doc = JsonDocument.Parse(args.WebMessageAsJson);
-                    if (doc.RootElement.TryGetProperty("type", out var typeProp))
+                    var root = doc.RootElement;
+                    if (!root.TryGetProperty("type", out var typeProp)) return;
+                    string? msgType = typeProp.GetString();
+
+                    if (msgType == "overlay_open")
                     {
-                        string? msgType = typeProp.GetString();
-                        if (msgType == "overlay_open")
+                        _overlayOpen = true;
+                        DesktopIntegration.SetWindowClickThrough(_hwnd, false);
+                        Topmost = true;
+                        Activate();
+                        DesktopIntegration.SetForegroundWindow(_hwnd);
+                        DesktopWebView.Focus();
+                    }
+                    else if (msgType == "overlay_closed")
+                    {
+                        _overlayOpen = false;
+                        Topmost = false;
+                        DesktopIntegration.PlaceAboveDesktop(_hwnd);
+                    }
+                    else if (msgType == "hit_rects" && root.TryGetProperty("rects", out var rectsProp) && rectsProp.ValueKind == JsonValueKind.Array)
+                    {
+                        var next = new List<HitRect>();
+                        foreach (var el in rectsProp.EnumerateArray())
                         {
-                            _allowTemporaryForeground = true;
-                            Activate();
+                            if (el.TryGetProperty("l", out var l) &&
+                                el.TryGetProperty("t", out var t) &&
+                                el.TryGetProperty("r", out var r) &&
+                                el.TryGetProperty("b", out var b))
+                            {
+                                next.Add(new HitRect
+                                {
+                                    L = l.GetDouble(),
+                                    T = t.GetDouble(),
+                                    R = r.GetDouble(),
+                                    B = b.GetDouble(),
+                                });
+                            }
                         }
-                        else if (msgType == "overlay_closed")
-                        {
-                            _allowTemporaryForeground = false;
-                            PinToDesktopBottom();
-                        }
+                        _hitRects = next;
+                        _hasReceivedHitRects = true;
                     }
                 }
                 catch
@@ -278,10 +338,20 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SendShellAction(string action)
+    public void TriggerOverlayAction(string action)
     {
         Dispatcher.Invoke(() =>
         {
+            if (action != "close_overlays")
+            {
+                _overlayOpen = true;
+                DesktopIntegration.SetWindowClickThrough(_hwnd, false);
+                Topmost = true;
+                Activate();
+                DesktopIntegration.SetForegroundWindow(_hwnd);
+                DesktopWebView.Focus();
+            }
+
             if (DesktopWebView.CoreWebView2 == null) return;
             string json = JsonSerializer.Serialize(new { type = "shell_action", action });
             DesktopWebView.CoreWebView2.PostWebMessageAsJson(json);
@@ -293,17 +363,26 @@ public partial class MainWindow : Window
         _generatedHeartIcon = CreateHeartTrayIcon();
         var menu = new ContextMenuStrip();
 
-        menu.Items.Add("♡ Ouvrir le menu Toi & moi (Ctrl+Shift+Espace)", null, (_, _) => SendShellAction("toggle_start"));
-        menu.Items.Add("🎨 Personnaliser le décor (J1 / J2)", null, (_, _) => SendShellAction("toggle_decor"));
-        menu.Items.Add("✥ Déplacer / Verrouiller les widgets", null, (_, _) => SendShellAction("toggle_edit_mode"));
-        menu.Items.Add("📱 Relier nos appareils (QR Code)", null, (_, _) => SendShellAction("open_pairing"));
+        menu.Items.Add("♡ Ouvrir le menu Toi & moi (Ctrl+Shift+Espace)", null, (_, _) => TriggerOverlayAction("toggle_start"));
+        menu.Items.Add("🎨 Personnaliser le décor (J1 / J2)", null, (_, _) => TriggerOverlayAction("toggle_decor"));
+        menu.Items.Add("✥ Déplacer / Verrouiller les widgets", null, (_, _) => TriggerOverlayAction("toggle_edit_mode"));
+        menu.Items.Add("📱 Relier nos appareils (QR Code)", null, (_, _) => TriggerOverlayAction("open_pairing"));
+        menu.Items.Add("🗂 Afficher / Masquer les icônes du bureau", null, (_, _) =>
+        {
+            DesktopIntegration.SetDesktopIconsVisible(!DesktopIntegration.IsDesktopIconsVisible());
+        });
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("↻ Recharger les widgets", null, (_, _) => Dispatcher.Invoke(() => DesktopWebView.Reload()));
+        menu.Items.Add("↻ Recharger les widgets", null, (_, _) => Dispatcher.Invoke(() =>
+        {
+            DesktopWebView.Reload();
+            _dockWindow?.ReloadDock();
+        }));
         menu.Items.Add("✕ Quitter l'environnement Toi & moi", null, (_, _) =>
         {
             _isClosing = true;
             Dispatcher.Invoke(() =>
             {
+                _dockWindow?.ForceClose();
                 Close();
                 System.Windows.Application.Current.Shutdown();
             });
@@ -316,7 +395,7 @@ public partial class MainWindow : Window
             Visible = true,
             ContextMenuStrip = menu
         };
-        _trayIcon.DoubleClick += (_, _) => SendShellAction("toggle_start");
+        _trayIcon.DoubleClick += (_, _) => TriggerOverlayAction("toggle_start");
     }
 
     private static System.Drawing.Icon CreateHeartTrayIcon()
@@ -356,7 +435,11 @@ public partial class MainWindow : Window
             return;
         }
 
+        _hitTestTimer.Stop();
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        DesktopIntegration.RestoreStockTaskbar();
+        DesktopIntegration.RestoreDesktopIconsIfNeeded();
+
         if (_hwnd != IntPtr.Zero)
         {
             UnregisterHotKey(_hwnd, HOTKEY_ID_TOGGLE_START);

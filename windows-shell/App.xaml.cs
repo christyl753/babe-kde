@@ -20,6 +20,12 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            DesktopIntegration.RestoreStockTaskbar();
+            DesktopIntegration.RestoreDesktopIconsIfNeeded();
+        };
+
         _mainWindow = new MainWindow();
         MainWindow = _mainWindow;
         _mainWindow.Show();
@@ -27,6 +33,8 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        DesktopIntegration.RestoreStockTaskbar();
+        DesktopIntegration.RestoreDesktopIconsIfNeeded();
         try
         {
             _singleInstanceMutex?.ReleaseMutex();

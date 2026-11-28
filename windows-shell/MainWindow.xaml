@@ -8,8 +8,7 @@
         Background="Transparent"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
-        Topmost="False"
-        ShowActivated="False">
+        Topmost="False">
     <Grid Background="Transparent">
         <wv2:WebView2 x:Name="DesktopWebView"
                       HorizontalAlignment="Stretch"

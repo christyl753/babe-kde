@@ -18,8 +18,13 @@ $ThemeDir = Join-Path $env:LOCALAPPDATA "Microsoft\Windows\Themes"
 
 Write-Host "=== Installation Theme & Bureau Windows 11 · Toi & moi ===" -ForegroundColor Magenta
 
-# Arret propre d'une eventuelle ancienne instance avant mise a jour
+# Arret propre d'une eventuelle ancienne instance & de l'ancien demon port 8765 avant mise a jour
 Get-Process -Name "ToiEtMoi.DesktopShell" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+$oldConn = Get-NetTCPConnection -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($oldConn -and $oldConn.OwningProcess -gt 0) {
+    Stop-Process -Id $oldConn.OwningProcess -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 300
+}
 
 New-Item -ItemType Directory -Force -Path $BinDir, $WwwDir, $DesktopWwwDir, $ShellDir, $ThemeDir | Out-Null
 

@@ -44,6 +44,8 @@ from windows_bridge import (
     get_windows_data_dir,
     get_windows_souvenirs_dir,
     launch_windows_action,
+    launch_windows_shortcut,
+    scan_windows_start_apps,
     send_windows_toast,
 )
 
@@ -91,7 +93,7 @@ class AuthRateLimiter:
         self.max_failures = max_failures
         self.window_sec = window_sec
         self.lockout_sec = lockout_sec
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._failures: Dict[str, List[float]] = {}
         self._locked_until: Dict[str, float] = {}
 
@@ -186,7 +188,7 @@ class CloudflareQuickTunnelManager:
         self.public_url: str = ""
         self.status: str = "stopped"
         self.last_error: str = ""
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
 
     def is_available(self) -> bool:
         return shutil.which("cloudflared") is not None
@@ -394,7 +396,7 @@ class BabeKdeStateManager:
         self.state_file = self.data_dir / "state.json"
         self.remote_config_file = self.data_dir / "remote_config.json"
         self.port = port
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         # Mettre BABE_ALLOW_REMOTE_CONFIG=1 pour autoriser la configuration depuis le réseau (déconseillé)
         self.remote_config_allowed_from_lan = os.environ.get("BABE_ALLOW_REMOTE_CONFIG") == "1"
 
@@ -853,11 +855,19 @@ class BabeKdeStateManager:
             self.save_state()
         return added
 
+    def set_couple_title(self, title: str) -> str:
+        clean = str(title or "").strip()[:40] or "Toi & moi"
+        with self._lock:
+            self.state["coupleTitle"] = clean
+            self.save_state()
+        return clean
+
     def public_state_payload(self) -> Dict[str, Any]:
         """Retourne l'état enrichi d'URLs d'images HTTP locales authentifiées par code couple."""
         with self._lock:
             self._refresh_pairing_urls()
             payload = json.loads(json.dumps(self.state))
+            payload.setdefault("coupleTitle", "Toi & moi")
             code_q = urllib.parse.quote(self.pairing_code)
         for p in payload.get("photos", []):
             p["imageUrl"] = f"/api/photo-file/{p['id']}?pair={code_q}"
@@ -981,6 +991,13 @@ def create_http_handler(manager: BabeKdeStateManager, rate_limiter: Optional[Aut
                 self._send_json(manager.public_state_payload())
                 return
 
+            if route == "/api/windows/apps":
+                if not self._is_direct_local_request():
+                    self._send_json({"ok": False, "error": "Accès réservé au PC local."}, status=403)
+                    return
+                self._send_json({"ok": True, "apps": scan_windows_start_apps()})
+                return
+
             if route == "/api/remote-config":
                 if not manager.remote_config_allowed_from_lan and not self._is_direct_local_request():
                     self._send_json({"ok": False, "error": "Accès réservé au PC KDE local."}, status=403)
@@ -1094,7 +1111,10 @@ def create_http_handler(manager: BabeKdeStateManager, rate_limiter: Optional[Aut
             # Endpoints locaux réservés au bureau Windows 11 (actions OS, fond d'écran Win32, bascule/promo/suppr J1/J2)
             if parsed.path in (
                 "/api/windows/launch",
+                "/api/windows/launch-shortcut",
                 "/api/windows/wallpaper",
+                "/api/windows/local-message",
+                "/api/couple-title",
                 "/api/photos/toggle-owner",
                 "/api/photos/promote",
                 "/api/photos/remove",
@@ -1105,6 +1125,26 @@ def create_http_handler(manager: BabeKdeStateManager, rate_limiter: Optional[Aut
                 if parsed.path == "/api/windows/launch":
                     res = launch_windows_action(str(data.get("action", "")), manager.souvenirs_dir)
                     self._send_json(res, status=200 if res.get("ok") else 400)
+                    return
+                if parsed.path == "/api/windows/launch-shortcut":
+                    res = launch_windows_shortcut(str(data.get("appId", "")))
+                    self._send_json(res, status=200 if res.get("ok") else 400)
+                    return
+                if parsed.path == "/api/couple-title":
+                    title = manager.set_couple_title(str(data.get("coupleTitle", "")))
+                    self._send_json({"ok": True, "coupleTitle": title, "state": manager.public_state_payload()})
+                    return
+                if parsed.path == "/api/windows/local-message":
+                    try:
+                        msg = manager.add_morning_message(
+                            body=data.get("body", ""),
+                            sender_note=data.get("senderNote", "Un message d'elle, rien que pour toi."),
+                            scheduled_time=data.get("scheduledTime", "07:30"),
+                            deliver_immediately=bool(data.get("deliverImmediately", True)),
+                        )
+                        self._send_json({"ok": True, "message": msg, "state": manager.public_state_payload()})
+                    except ValueError as exc:
+                        self._send_json({"ok": False, "error": str(exc)}, status=400)
                     return
                 if parsed.path == "/api/windows/wallpaper":
                     mode = str(data.get("mode", "illustration")).strip().lower()

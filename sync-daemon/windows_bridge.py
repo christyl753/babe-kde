@@ -12,8 +12,11 @@ from __future__ import annotations
 
 import colorsys
 import ctypes
+from ctypes import wintypes
+import hashlib
 import json
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -70,21 +73,22 @@ def _parse_hex_rgb(accent_hex: str) -> Tuple[int, int, int]:
 
 
 def _build_windows_accent_palette(r: int, g: int, b: int) -> bytes:
-    """Construit les 8 nuances RGBA (32 octets) attendues par Explorer/Accent/AccentPalette."""
+    """Construit les 8 nuances RGBA (32 octets) : lumières roses + nuances prune sombre pour la barre Windows 11."""
     h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
-    shades_v = [
-        min(1.0, v * 1.15),
-        min(1.0, v * 1.07),
-        v,
-        max(0.15, v * 0.88),
-        max(0.12, v * 0.72),
-        max(0.10, v * 0.56),
-        max(0.08, v * 0.42),
-        max(0.06, v * 0.30),
+    plum_s = max(0.28, min(0.55, s))
+    shades_sv = [
+        (s, min(1.0, v * 1.12)),
+        (s, min(1.0, v * 1.04)),
+        (s, v),
+        (max(s, 0.30), max(0.24, v * 0.65)),
+        (plum_s, 0.22),
+        (plum_s, 0.17),
+        (plum_s, 0.13),
+        (plum_s, 0.09),
     ]
     buf = bytearray()
-    for sv in shades_v:
-        sr, sg, sb = _hsv_rgb255(h, s, sv)
+    for ss, sv in shades_sv:
+        sr, sg, sb = _hsv_rgb255(h, ss, sv)
         buf.extend((sr, sg, sb, 0xFF))
     return bytes(buf)
 
@@ -95,7 +99,7 @@ def apply_windows11_system_theme(
 ) -> bool:
     """
     Applique le vrai thème sombre Windows 11 + transparence Mica/Acrylic + barre centrée
-    + couleur d'accentuation DWM dynamique synchronisée avec la palette des photos.
+    + coloration prune-rose de la barre des tâches & DWM synchronisée avec les photos.
     """
     if wallpaper_path and wallpaper_path.is_file():
         apply_windows_wallpaper(wallpaper_path)
@@ -115,7 +119,7 @@ def apply_windows11_system_theme(
             winreg.SetValueEx(k, "AppsUseLightTheme", 0, winreg.REG_DWORD, 0)
             winreg.SetValueEx(k, "SystemUsesLightTheme", 0, winreg.REG_DWORD, 0)
             winreg.SetValueEx(k, "EnableTransparency", 0, winreg.REG_DWORD, 1)
-            winreg.SetValueEx(k, "ColorPrevalence", 0, winreg.REG_DWORD, 0)
+            winreg.SetValueEx(k, "ColorPrevalence", 0, winreg.REG_DWORD, 1)
 
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced") as k:
             winreg.SetValueEx(k, "TaskbarAl", 0, winreg.REG_DWORD, 1)
@@ -125,19 +129,33 @@ def apply_windows11_system_theme(
             winreg.SetValueEx(k, "ColorizationColor", 0, winreg.REG_DWORD, argb_dword)
             winreg.SetValueEx(k, "ColorizationAfterglow", 0, winreg.REG_DWORD, argb_dword)
             winreg.SetValueEx(k, "EnableWindowColorization", 0, winreg.REG_DWORD, 1)
+            winreg.SetValueEx(k, "ColorPrevalence", 0, winreg.REG_DWORD, 1)
 
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent") as k:
             winreg.SetValueEx(k, "AccentColorMenu", 0, winreg.REG_DWORD, abgr_dword)
             winreg.SetValueEx(k, "StartColorMenu", 0, winreg.REG_DWORD, abgr_dword)
             winreg.SetValueEx(k, "AccentPalette", 0, winreg.REG_BINARY, palette_bytes)
 
-        # Notifie les fenêtres Windows du changement de thème / couleur
+        # Signatures 64 bits explicites pour diffuser correctement WM_SETTINGCHANGE
         HWND_BROADCAST = 0xFFFF
         WM_SETTINGCHANGE = 0x001A
         SMTO_ABORTIFHUNG = 0x0002
-        ctypes.windll.user32.SendMessageTimeoutW(
-            HWND_BROADCAST, WM_SETTINGCHANGE, 0, "ImmersiveColorSet", SMTO_ABORTIFHUNG, 1000, None
-        )
+        user32 = ctypes.windll.user32
+        user32.SendMessageTimeoutW.argtypes = [
+            wintypes.HWND,
+            wintypes.UINT,
+            wintypes.WPARAM,
+            wintypes.LPCWSTR,
+            wintypes.UINT,
+            wintypes.UINT,
+            ctypes.POINTER(ctypes.c_ulong),
+        ]
+        user32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
+        res_dw = ctypes.c_ulong(0)
+        for msg_param in ("ImmersiveColorSet", "WindowsThemeElement"):
+            user32.SendMessageTimeoutW(
+                HWND_BROADCAST, WM_SETTINGCHANGE, 0, msg_param, SMTO_ABORTIFHUNG, 1000, ctypes.byref(res_dw)
+            )
         return True
     except Exception:
         return False
@@ -174,22 +192,102 @@ MTSM=RJSPBS
 
 
 def apply_windows_wallpaper(image_path: Path) -> bool:
-    """Applique réellement le fond d'écran sur Windows 11 via user32.SystemParametersInfoW."""
+    """Applique réellement le fond d'écran sur Windows 11 via registre + user32.SystemParametersInfoW (64 bits)."""
     if os.name != "nt" or not image_path.is_file():
         return False
     SPI_SETDESKWALLPAPER = 0x0014
     SPIF_UPDATEINIFILE = 0x01
     SPIF_SENDWININICHANGE = 0x02
+    resolved_wp = str(image_path.resolve())
     try:
-        res = ctypes.windll.user32.SystemParametersInfoW(
+        import winreg  # type: ignore[import-not-found]
+
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop") as k:
+            winreg.SetValueEx(k, "WallPaper", 0, winreg.REG_SZ, resolved_wp)
+            winreg.SetValueEx(k, "WallpaperStyle", 0, winreg.REG_SZ, "10")
+            winreg.SetValueEx(k, "TileWallpaper", 0, winreg.REG_SZ, "0")
+
+        user32 = ctypes.windll.user32
+        user32.SystemParametersInfoW.argtypes = [wintypes.UINT, wintypes.UINT, wintypes.LPCWSTR, wintypes.UINT]
+        user32.SystemParametersInfoW.restype = wintypes.BOOL
+        res = user32.SystemParametersInfoW(
             SPI_SETDESKWALLPAPER,
             0,
-            str(image_path.resolve()),
+            resolved_wp,
             SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE,
         )
         return bool(res)
     except Exception:
         return False
+
+
+_APPS_CACHE: Tuple[float, List[Dict[str, str]]] = (0.0, [])
+_SKIP_SHORTCUT_RE = re.compile(r"(uninstall|désinstaller|readme|help|aide|manual|documentation|repair)", re.IGNORECASE)
+
+
+def scan_windows_start_apps() -> List[Dict[str, str]]:
+    """Recense les applications installées dans le Menu Démarrer Windows 11 (.lnk)."""
+    global _APPS_CACHE
+    if os.name != "nt":
+        return []
+
+    now = time.time()
+    if _APPS_CACHE[1] and (now - _APPS_CACHE[0]) < 60.0:
+        return _APPS_CACHE[1]
+
+    roots: List[Path] = []
+    appdata = os.environ.get("APPDATA")
+    progdata = os.environ.get("ProgramData", r"C:\ProgramData")
+    if appdata:
+        roots.append(Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs")
+    if progdata:
+        roots.append(Path(progdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs")
+
+    seen: set[str] = set()
+    apps: List[Dict[str, str]] = []
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for lnk in root.rglob("*.lnk"):
+            stem = lnk.stem.strip()
+            if not stem or _SKIP_SHORTCUT_RE.search(stem):
+                continue
+            key = stem.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            full_str = str(lnk.resolve())
+            parent_name = lnk.parent.name if lnk.parent != root else "Application Windows"
+            apps.append(
+                {
+                    "id": hashlib.sha1(full_str.encode("utf-8")).hexdigest()[:12],
+                    "title": stem,
+                    "subtitle": parent_name,
+                    "lnkPath": full_str,
+                }
+            )
+
+    apps.sort(key=lambda item: item["title"].lower())
+    apps = apps[:180]
+    _APPS_CACHE = (now, apps)
+    return apps
+
+
+def launch_windows_shortcut(app_id: str) -> Dict[str, Any]:
+    """Lance de manière sécurisée une application Windows préalablement recensée dans scan_windows_start_apps()."""
+    if os.name != "nt":
+        return {"ok": False, "error": "Disponible uniquement sous Windows."}
+    clean_id = app_id.strip()
+    if not clean_id:
+        return {"ok": False, "error": "Identifiant d'application manquant."}
+    for entry in scan_windows_start_apps():
+        if entry["id"] == clean_id and Path(entry["lnkPath"]).is_file():
+            try:
+                os.startfile(entry["lnkPath"])  # type: ignore[attr-defined]
+                return {"ok": True, "title": entry["title"]}
+            except Exception as exc:
+                return {"ok": False, "error": str(exc)}
+    return {"ok": False, "error": "Application introuvable dans le catalogue."}
 
 
 def launch_windows_action(action: str, souvenirs_dir: Optional[Path] = None) -> Dict[str, Any]:
@@ -233,6 +331,9 @@ def launch_windows_action(action: str, souvenirs_dir: Optional[Path] = None) -> 
         elif act == "media_prev":
             ctypes.windll.user32.keybd_event(0xB1, 0, 0, 0)
             ctypes.windll.user32.keybd_event(0xB1, 0, 2, 0)
+        elif act == "volume_mute":
+            ctypes.windll.user32.keybd_event(0xAD, 0, 0, 0)
+            ctypes.windll.user32.keybd_event(0xAD, 0, 2, 0)
         else:
             return {"ok": False, "error": f"Action inconnue : {act}"}
         return {"ok": True, "action": act}
