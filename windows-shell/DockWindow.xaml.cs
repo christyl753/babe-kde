@@ -70,6 +70,12 @@ public partial class DockWindow : Window
         _hwnd = new WindowInteropHelper(this).Handle;
         if (_hwnd == IntPtr.Zero) return;
 
+        var src = HwndSource.FromHwnd(_hwnd);
+        if (src?.CompositionTarget != null)
+        {
+            src.CompositionTarget.BackgroundColor = System.Windows.Media.Colors.Transparent;
+        }
+        DesktopIntegration.EnableDwmGlassTransparency(_hwnd);
         DesktopIntegration.PrepareToolWindowStyle(_hwnd);
         var dpi = VisualTreeHelper.GetDpi(this);
         DesktopIntegration.RegisterDockAppBar(_hwnd, (int)Math.Round(DockHeightDip * dpi.DpiScaleY));

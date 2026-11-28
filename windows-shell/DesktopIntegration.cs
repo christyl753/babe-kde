@@ -41,7 +41,19 @@ internal static class DesktopIntegration
     private const uint WM_CLOSE = 0x0010;
 
     private const int DWMWA_CLOAKED = 14;
+    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWA_BORDER_COLOR = 34;
+    private const uint DWMWA_COLOR_NONE = 0xFFFFFFFE;
     private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MARGINS
+    {
+        public int Left;
+        public int Right;
+        public int Top;
+        public int Bottom;
+    }
 
     private const uint ABM_NEW = 0x00000000;
     private const uint ABM_REMOVE = 0x00000001;
@@ -147,6 +159,12 @@ internal static class DesktopIntegration
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
 
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref uint pvAttribute, int cbAttribute);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS pMarInset);
+
     [DllImport("shell32.dll")]
     private static extern IntPtr SHAppBarMessage(uint dwMessage, ref APPBARDATA pData);
 
@@ -174,7 +192,28 @@ internal static class DesktopIntegration
         long exStyle = GetWindowLongPtr64(hwnd, GWL_EXSTYLE).ToInt64();
         exStyle |= WS_EX_TOOLWINDOW;
         exStyle &= ~WS_EX_APPWINDOW;
+        exStyle &= ~WS_EX_TRANSPARENT;
         SetWindowLongPtr64(hwnd, GWL_EXSTYLE, new IntPtr(exStyle));
+    }
+
+    public static void EnableDwmGlassTransparency(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        try
+        {
+            var margins = new MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+            DwmExtendFrameIntoClientArea(hwnd, ref margins);
+
+            uint noBorder = DWMWA_COLOR_NONE;
+            DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref noBorder, sizeof(uint));
+
+            uint noRound = 1; // DWMWCP_DONOTROUND
+            DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref noRound, sizeof(uint));
+        }
+        catch
+        {
+            // Ignore on unsupported OS builds
+        }
     }
 
     public static void SetWindowClickThrough(IntPtr hwnd, bool clickThrough)

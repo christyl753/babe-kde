@@ -89,10 +89,15 @@ public partial class MainWindow : Window
         _hwnd = new WindowInteropHelper(this).Handle;
         if (_hwnd == IntPtr.Zero) return;
 
+        _hwndSource = HwndSource.FromHwnd(_hwnd);
+        if (_hwndSource?.CompositionTarget != null)
+        {
+            _hwndSource.CompositionTarget.BackgroundColor = System.Windows.Media.Colors.Transparent;
+        }
+        DesktopIntegration.EnableDwmGlassTransparency(_hwnd);
         DesktopIntegration.PrepareToolWindowStyle(_hwnd);
         DesktopIntegration.PlaceAboveDesktop(_hwnd);
 
-        _hwndSource = HwndSource.FromHwnd(_hwnd);
         _hwndSource?.AddHook(WndProc);
 
         // Raccourci global Ctrl + Shift + Espace pour ouvrir/fermer le menu Toi & moi
@@ -129,47 +134,8 @@ public partial class MainWindow : Window
 
         IntPtr fg = DesktopIntegration.GetForegroundWindow();
         _dockWindow?.TrackExternalForeground(fg);
-
-        if (_overlayOpen)
-        {
-            DesktopIntegration.SetWindowClickThrough(_hwnd, false);
-            return;
-        }
-
-        if (!_hasReceivedHitRects)
-        {
-            DesktopIntegration.SetWindowClickThrough(_hwnd, false);
-            return;
-        }
-
-        if (!DesktopIntegration.GetCursorPos(out var pt) || !DesktopIntegration.GetWindowRect(_hwnd, out var wr))
-        {
-            return;
-        }
-
-        double width = Math.Max(1, wr.Right - wr.Left);
-        double height = Math.Max(1, wr.Bottom - wr.Top);
-        double nx = (pt.X - wr.Left) / width;
-        double ny = (pt.Y - wr.Top) / height;
-
-        if (nx < 0 || nx > 1 || ny < 0 || ny >= 1)
-        {
-            DesktopIntegration.SetWindowClickThrough(_hwnd, true);
-            return;
-        }
-
-        bool overWidget = false;
-        for (int i = 0; i < _hitRects.Count; i++)
-        {
-            var r = _hitRects[i];
-            if (nx >= r.L && nx <= r.R && ny >= r.T && ny <= r.B)
-            {
-                overWidget = true;
-                break;
-            }
-        }
-
-        DesktopIntegration.SetWindowClickThrough(_hwnd, !overWidget);
+        // Avec AllowsTransparency="False" + DWM Glass + WebView2, tous les widgets et inputs
+        // reçoivent 100 % des clics et du clavier nativement sans basculer WS_EX_TRANSPARENT.
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
