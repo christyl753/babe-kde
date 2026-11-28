@@ -59,6 +59,120 @@ def send_windows_toast(title: str, message: str) -> None:
         pass
 
 
+def _parse_hex_rgb(accent_hex: str) -> Tuple[int, int, int]:
+    clean = accent_hex.strip().lstrip("#")
+    if len(clean) == 6:
+        try:
+            return int(clean[0:2], 16), int(clean[2:4], 16), int(clean[4:6], 16)
+        except ValueError:
+            pass
+    return 234, 181, 202
+
+
+def _build_windows_accent_palette(r: int, g: int, b: int) -> bytes:
+    """Construit les 8 nuances RGBA (32 octets) attendues par Explorer/Accent/AccentPalette."""
+    h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+    shades_v = [
+        min(1.0, v * 1.15),
+        min(1.0, v * 1.07),
+        v,
+        max(0.15, v * 0.88),
+        max(0.12, v * 0.72),
+        max(0.10, v * 0.56),
+        max(0.08, v * 0.42),
+        max(0.06, v * 0.30),
+    ]
+    buf = bytearray()
+    for sv in shades_v:
+        sr, sg, sb = _hsv_rgb255(h, s, sv)
+        buf.extend((sr, sg, sb, 0xFF))
+    return bytes(buf)
+
+
+def apply_windows11_system_theme(
+    accent_hex: str = "#EAB5CA",
+    wallpaper_path: Optional[Path] = None,
+) -> bool:
+    """
+    Applique le vrai thème sombre Windows 11 + transparence Mica/Acrylic + barre centrée
+    + couleur d'accentuation DWM dynamique synchronisée avec la palette des photos.
+    """
+    if wallpaper_path and wallpaper_path.is_file():
+        apply_windows_wallpaper(wallpaper_path)
+
+    if os.name != "nt":
+        return False
+
+    try:
+        import winreg  # type: ignore[import-not-found]
+
+        r, g, b = _parse_hex_rgb(accent_hex)
+        abgr_dword = (0xFF << 24) | (b << 16) | (g << 8) | r
+        argb_dword = (0xC4 << 24) | (r << 16) | (g << 8) | b
+        palette_bytes = _build_windows_accent_palette(r, g, b)
+
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
+            winreg.SetValueEx(k, "AppsUseLightTheme", 0, winreg.REG_DWORD, 0)
+            winreg.SetValueEx(k, "SystemUsesLightTheme", 0, winreg.REG_DWORD, 0)
+            winreg.SetValueEx(k, "EnableTransparency", 0, winreg.REG_DWORD, 1)
+            winreg.SetValueEx(k, "ColorPrevalence", 0, winreg.REG_DWORD, 0)
+
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced") as k:
+            winreg.SetValueEx(k, "TaskbarAl", 0, winreg.REG_DWORD, 1)
+
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\DWM") as k:
+            winreg.SetValueEx(k, "AccentColor", 0, winreg.REG_DWORD, abgr_dword)
+            winreg.SetValueEx(k, "ColorizationColor", 0, winreg.REG_DWORD, argb_dword)
+            winreg.SetValueEx(k, "ColorizationAfterglow", 0, winreg.REG_DWORD, argb_dword)
+            winreg.SetValueEx(k, "EnableWindowColorization", 0, winreg.REG_DWORD, 1)
+
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent") as k:
+            winreg.SetValueEx(k, "AccentColorMenu", 0, winreg.REG_DWORD, abgr_dword)
+            winreg.SetValueEx(k, "StartColorMenu", 0, winreg.REG_DWORD, abgr_dword)
+            winreg.SetValueEx(k, "AccentPalette", 0, winreg.REG_BINARY, palette_bytes)
+
+        # Notifie les fenêtres Windows du changement de thème / couleur
+        HWND_BROADCAST = 0xFFFF
+        WM_SETTINGCHANGE = 0x001A
+        SMTO_ABORTIFHUNG = 0x0002
+        ctypes.windll.user32.SendMessageTimeoutW(
+            HWND_BROADCAST, WM_SETTINGCHANGE, 0, "ImmersiveColorSet", SMTO_ABORTIFHUNG, 1000, None
+        )
+        return True
+    except Exception:
+        return False
+
+
+def generate_windows_theme_file(out_theme_path: Path, wallpaper_path: Path) -> Path:
+    """Génère un vrai fichier .theme Windows 11 installable dans Personnalisation > Thèmes."""
+    out_theme_path.parent.mkdir(parents=True, exist_ok=True)
+    wp_str = str(wallpaper_path.resolve()) if wallpaper_path.exists() else str(wallpaper_path)
+    content = f"""; Thème officiel Windows 11 — Toi & moi · Notre petit univers
+[Theme]
+DisplayName=Toi & moi · Notre petit univers
+ThemeId={{9A7F2E14-4C3B-4A11-9E22-27112026BABA}}
+
+[Control Panel\\Desktop]
+Wallpaper={wp_str}
+TileWallpaper=0
+WallpaperStyle=10
+
+[VisualStyles]
+Path=%ResourceDir%\\Themes\\Aero\\Aero.msstyles
+ColorStyle=NormalColor
+Size=NormalSize
+AutoColorization=0
+ColorizationColor=0XC4EAB5CA
+SystemMode=Dark
+AppMode=Dark
+
+[MasterThemeSelector]
+MTSM=RJSPBS
+"""
+    out_theme_path.write_text(content, encoding="utf-8")
+    return out_theme_path
+
+
 def apply_windows_wallpaper(image_path: Path) -> bool:
     """Applique réellement le fond d'écran sur Windows 11 via user32.SystemParametersInfoW."""
     if os.name != "nt" or not image_path.is_file():
@@ -203,9 +317,7 @@ def generate_and_apply_windows_wallpaper(
 
     if mode == "illustration" or (not p1 and not p2):
         pal = default_fluent_palette()
-        applied = False
-        if default_illus_path and default_illus_path.is_file():
-            applied = apply_windows_wallpaper(default_illus_path)
+        applied = apply_windows11_system_theme(pal["accent"], default_illus_path)
         return {"mode": "illustration", "palette": pal, "applied": applied}
 
     try:
@@ -257,7 +369,7 @@ def generate_and_apply_windows_wallpaper(
             if old.resolve() != out_path.resolve():
                 old.unlink(missing_ok=True)
 
-        applied = apply_windows_wallpaper(out_path)
+        applied = apply_windows11_system_theme(pal["accent"], out_path)
         return {"mode": mode, "palette": pal, "applied": applied, "wallpaperPath": str(out_path)}
     except Exception:
         return {"mode": mode, "palette": default_fluent_palette(), "applied": False}

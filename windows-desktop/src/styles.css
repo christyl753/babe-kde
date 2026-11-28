@@ -36,7 +36,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Bureau Windows 11 avec fond 4K PNG net + voile Mica adaptatif */
+body.shell-mode {
+  background: transparent !important;
+}
+
+/* Bureau Windows 11 avec fond 4K PNG net + voile Mica adaptatif (ou 100% transparent en DesktopShell) */
 .win11-stage {
   position: relative;
   width: 100vw;
@@ -53,6 +57,74 @@ body {
   background-size: cover;
   background-position: center;
   transition: background-color 0.45s var(--fluent-ease);
+}
+
+.win11-stage.shell-mode {
+  background: transparent !important;
+  padding: 34px 50px 26px;
+}
+
+/* Widgets déplaçables librement sur le bureau en Mode Édition */
+.desktop-widget {
+  position: relative;
+  transition: box-shadow 0.2s ease;
+}
+
+.desktop-widget.editable {
+  cursor: grab;
+  outline: 1.5px dashed var(--win-accent);
+  outline-offset: 5px;
+  border-radius: 24px;
+}
+
+.desktop-widget.editable:active {
+  cursor: grabbing;
+}
+
+.edit-mode-banner {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 70;
+  background: rgba(34, 26, 42, 0.94);
+  border: 1px solid var(--win-accent);
+  border-radius: 999px;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+}
+
+/* Bouton discret Menu Toi & moi posé sur le bureau au-dessus de la vraie barre des tâches Windows 11 */
+.shell-launcher-fab {
+  position: fixed;
+  left: 26px;
+  bottom: 18px;
+  z-index: 45;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--win-card) 86%, transparent);
+  backdrop-filter: blur(28px);
+  border: 1px solid var(--win-border);
+  color: var(--win-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s var(--fluent-ease);
+}
+
+.shell-launcher-fab:hover,
+.shell-launcher-fab.open {
+  border-color: var(--win-accent);
+  background: var(--win-pill);
+  transform: translateY(-1px);
 }
 
 @keyframes fluentReveal {
@@ -467,6 +539,10 @@ body {
   padding: 18px;
   box-shadow: 0 28px 72px rgba(0, 0, 0, 0.58);
   animation: startFlyoutIn 0.3s var(--fluent-ease) both;
+}
+
+.win11-stage.shell-mode .win11-start-flyout {
+  bottom: 22px;
 }
 
 .win11-modal-backdrop {

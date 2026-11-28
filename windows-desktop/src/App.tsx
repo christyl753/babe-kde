@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 
 interface MorningMessage {
@@ -39,6 +39,19 @@ interface DesktopState {
   palette?: Record<string, string>;
 }
 
+type WidgetId = 'header' | 'clock' | 'morning' | 'photos' | 'media';
+type WidgetOffsets = Record<WidgetId, { x: number; y: number }>;
+
+const DEFAULT_OFFSETS: WidgetOffsets = {
+  header: { x: 0, y: 0 },
+  clock: { x: 0, y: 0 },
+  morning: { x: 0, y: 0 },
+  photos: { x: 0, y: 0 },
+  media: { x: 0, y: 0 },
+};
+
+const OFFSETS_STORAGE_KEY = 'babe_win11_widget_offsets_v1';
+
 const WIN_HELP_SLIDES = [
   {
     kicker: 'ÉTAPE 1 / 3 · CHOISIR LE MODE WINDOWS 11',
@@ -65,9 +78,9 @@ const WIN_HELP_SLIDES = [
     title: 'Personnaliser votre univers à deux',
     image: '/desktop/assets/guide-03-mobile.svg',
     rows: [
-      { badge: '♡', title: 'Languette « ♡ Votre décor » en haut', desc: 'Bascule le vrai fond Windows 11 (Illustration / Duo / Mosaïque) + palette Mica.' },
+      { badge: '♡', title: 'Languette « ♡ Votre décor » en haut', desc: 'Bascule le vrai fond Windows 11 (Illustration / Duo / Mosaïque) + couleur Windows.' },
+      { badge: '✥', title: 'Widgets ancrés sur le bureau', desc: 'Restent derrière vos fenêtres ; déplaçables via « Déplacer les widgets ».' },
       { badge: 'APK', title: 'Icône Android personnalisée', desc: 'Dans ToiEtMoi.apk, choisissez Cœur Rose, Lune Dorée, Étoile ou Infini.' },
-      { badge: '⊞', title: 'Menu Démarrer Flottant Centré', desc: 'Cliquez sur le cœur de la barre des tâches centrée pour vos apps Windows.' },
     ],
   },
 ];
@@ -81,13 +94,29 @@ const WIN_PINNED_APPS = [
   { id: 'settings', title: 'Paramètres', subtitle: 'Windows 11', icon: '⚙', color: '#DCD2D8' },
 ];
 
+function loadSavedOffsets(): WidgetOffsets {
+  try {
+    const raw = localStorage.getItem(OFFSETS_STORAGE_KEY);
+    if (raw) {
+      return { ...DEFAULT_OFFSETS, ...(JSON.parse(raw) as Partial<WidgetOffsets>) };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_OFFSETS;
+}
+
 export default function App() {
+  const isShellMode =
+    new URLSearchParams(window.location.search).get('mode') === 'shell' ||
+    Boolean((window as unknown as { chrome?: { webview?: unknown } }).chrome?.webview);
+
   const [state, setState] = useState<DesktopState | null>(null);
   const [clockText, setClockText] = useState('21:08');
   const [dateText, setDateText] = useState('Samedi 28 novembre');
   const [taglineText, setTaglineText] = useState('Une soirée dans notre petit univers.');
 
-  // États UI fidèles au nouveau design Linux v2.2.0 sauce Windows 11 Fluent
+  // États UI fidèles au nouveau design Linux v2.2.0 sur vrai bureau Windows 11
   const [decorDrawerOpen, setDecorDrawerOpen] = useState(false);
   const [decorOwnerFilter, setDecorOwnerFilter] = useState<'all' | 'p1' | 'p2'>('all');
   const [cardOwnerFilter, setCardOwnerFilter] = useState<'all' | 'p1' | 'p2'>('all');
@@ -97,8 +126,12 @@ export default function App() {
   const [showHelpSlides, setShowHelpSlides] = useState(false);
   const [helpSlideIdx, setHelpSlideIdx] = useState(0);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [editWidgetsMode, setEditWidgetsMode] = useState(false);
+  const [offsets, setOffsets] = useState<WidgetOffsets>(() => loadSavedOffsets());
   const [slideIdx, setSlideIdx] = useState(0);
   const [toast, setToast] = useState('');
+
+  const dragRef = useRef<{ id: WidgetId; startX: number; startY: number; origX: number; origY: number } | null>(null);
 
   // Configuration distante & QR
   const [remoteMode, setRemoteMode] = useState<'lan' | 'tunnel' | 'supabase' | 'custom'>('lan');
@@ -113,6 +146,99 @@ export default function App() {
     setToast(msg);
     window.setTimeout(() => setToast(''), 4000);
   };
+
+  useEffect(() => {
+    if (isShellMode) {
+      document.body.classList.add('shell-mode');
+    } else {
+      document.body.classList.remove('shell-mode');
+    }
+  }, [isShellMode]);
+
+  // Notifie le shell Win32 quand un menu/modale est ouvert pour accepter les clics/clavier au premier plan
+  useEffect(() => {
+    const webview = (window as unknown as { chrome?: { webview?: { postMessage: (v: unknown) => void } } }).chrome?.webview;
+    if (!webview) return;
+    const anyOverlayOpen = startMenuOpen || decorDrawerOpen || showPairingModal || showHistoryModal || editWidgetsMode;
+    webview.postMessage({ type: anyOverlayOpen ? 'overlay_open' : 'overlay_closed' });
+  }, [startMenuOpen, decorDrawerOpen, showPairingModal, showHistoryModal, editWidgetsMode]);
+
+  // Écoute les actions du System Tray Windows 11 & raccourci Ctrl+Shift+Espace
+  useEffect(() => {
+    const webview = (window as unknown as {
+      chrome?: {
+        webview?: {
+          addEventListener: (ev: string, cb: (e: { data: unknown }) => void) => void;
+          removeEventListener: (ev: string, cb: (e: { data: unknown }) => void) => void;
+        };
+      };
+    }).chrome?.webview;
+    if (!webview) return;
+
+    const onMsg = (ev: { data: unknown }) => {
+      const payload = ev.data as { type?: string; action?: string };
+      if (payload?.type !== 'shell_action') return;
+      if (payload.action === 'toggle_start') {
+        setStartMenuOpen((v) => !v);
+      } else if (payload.action === 'toggle_decor') {
+        setDecorDrawerOpen((v) => !v);
+      } else if (payload.action === 'toggle_edit_mode') {
+        setEditWidgetsMode((v) => !v);
+      } else if (payload.action === 'open_pairing') {
+        setShowHelpSlides(false);
+        setShowPairingModal(true);
+      }
+    };
+    webview.addEventListener('message', onMsg);
+    return () => webview.removeEventListener('message', onMsg);
+  }, []);
+
+  // Sauvegarde des positions des widgets
+  useEffect(() => {
+    try {
+      localStorage.setItem(OFFSETS_STORAGE_KEY, JSON.stringify(offsets));
+    } catch {
+      // ignore
+    }
+  }, [offsets]);
+
+  // Drag & Drop des widgets en Mode Édition
+  useEffect(() => {
+    if (!editWidgetsMode) return;
+    const onMove = (e: MouseEvent) => {
+      if (!dragRef.current) return;
+      const { id, startX, startY, origX, origY } = dragRef.current;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      setOffsets((prev) => ({ ...prev, [id]: { x: origX + dx, y: origY + dy } }));
+    };
+    const onUp = () => {
+      dragRef.current = null;
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [editWidgetsMode]);
+
+  const startDragging = (id: WidgetId, e: React.MouseEvent) => {
+    if (!editWidgetsMode) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragRef.current = {
+      id,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: offsets[id].x,
+      origY: offsets[id].y,
+    };
+  };
+
+  const widgetStyle = (id: WidgetId): React.CSSProperties => ({
+    transform: `translate(${offsets[id].x}px, ${offsets[id].y}px)`,
+  });
 
   useEffect(() => {
     const tick = () => {
@@ -230,7 +356,7 @@ export default function App() {
         setState(d.state);
         applyPaletteToCss(d.state.palette);
       }
-      notify(`✨ Fond Windows 11 (${mode}) & palette adaptative appliqués.`);
+      notify(`✨ Thème Windows 11 (${mode}) & couleur d'accent appliqués !`);
     } finally {
       setBusy(false);
     }
@@ -307,7 +433,6 @@ export default function App() {
     dateLabel: dateText,
   };
 
-  // Correctif Linux v2.2.0 : bandeau de liaison auto-masqué dès qu'un appareil est relié
   const isDeviceLinked =
     (state?.messages && state.messages.length > 1) ||
     !latestMsg.timeBadge.includes('Exemple') ||
@@ -323,7 +448,7 @@ export default function App() {
 
   return (
     <div
-      className="win11-stage"
+      className={`win11-stage ${isShellMode ? 'shell-mode' : ''}`}
       onClick={() => {
         if (startMenuOpen) setStartMenuOpen(false);
         if (decorDrawerOpen) setDecorDrawerOpen(false);
@@ -343,7 +468,7 @@ export default function App() {
         <span className="tab-label">Votre décor</span>
       </button>
 
-      {/* TIROIR DÉPLIABLE "VOTRE DÉCOR, À CHACUN SA FAÇON" (J1 · Moi / J2 · Elle) */}
+      {/* TIROIR DÉPLIABLE "VOTRE DÉCOR, À CHACUN SA FAÇON" */}
       {decorDrawerOpen && (
         <div className="decor-drawer" onClick={(e) => e.stopPropagation()}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
@@ -355,12 +480,22 @@ export default function App() {
                 Un fond qui parle de vous.
               </h3>
             </div>
-            <button className="pill-btn" onClick={() => setDecorDrawerOpen(false)}>
-              ×
-            </button>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                className={`pill-btn ${editWidgetsMode ? 'active' : ''}`}
+                onClick={() => {
+                  setEditWidgetsMode((v) => !v);
+                  setDecorDrawerOpen(false);
+                }}
+              >
+                ✥ Déplacer les widgets
+              </button>
+              <button className="pill-btn" onClick={() => setDecorDrawerOpen(false)}>
+                ×
+              </button>
+            </div>
           </div>
 
-          {/* 3 Modes de fond d'écran Windows 11 */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 12 }}>
             {(
               [
@@ -381,7 +516,6 @@ export default function App() {
             ))}
           </div>
 
-          {/* Filtres Tous / J1 · Moi / J2 · Elle + Boutons + Moi / + Elle */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
             <button
               className={`pill-btn ${decorOwnerFilter === 'all' ? 'active' : ''}`}
@@ -433,7 +567,6 @@ export default function App() {
             </label>
           </div>
 
-          {/* Grille 4 colonnes avec ★ principale, badge J1/J2 cliquable et × suppression */}
           <div className="decor-thumb-grid">
             {decorPhotos.length === 0 ? (
               <div style={{ gridColumn: '1 / -1', textAlign: 'center', alignSelf: 'center', fontSize: 12, color: 'var(--win-muted)' }}>
@@ -509,14 +642,37 @@ export default function App() {
           </div>
 
           <div style={{ fontSize: 11, color: '#CBB6C3', marginTop: 10 }}>
-            Duo place Moi à gauche et Elle à droite ; clique sur le badge d&apos;une photo pour basculer.
+            Duo place Moi à gauche et Elle à droite ; change le vrai fond &amp; la couleur d&apos;accent Windows 11.
           </div>
         </div>
       )}
 
-      {/* 2. EN-TÊTE ÉDITORIAL & HORLOGE ALIGNÉE SUR LA COLONNE PHOTO */}
+      {/* BANNIÈRE MODE ÉDITION DES WIDGETS */}
+      {editWidgetsMode && (
+        <div className="edit-mode-banner" onClick={(e) => e.stopPropagation()}>
+          <span>✥ Mode Édition : glisse les widgets librement sur ton bureau Windows 11</span>
+          <button
+            className="pill-btn"
+            onClick={() => {
+              setOffsets(DEFAULT_OFFSETS);
+              notify('Positions des widgets réinitialisées.');
+            }}
+          >
+            ↺ Réinitialiser
+          </button>
+          <button className="accent-btn" style={{ padding: '6px 14px' }} onClick={() => setEditWidgetsMode(false)}>
+            ✓ Terminer
+          </button>
+        </div>
+      )}
+
+      {/* 2. EN-TÊTE ÉDITORIAL & HORLOGE (WIDGETS INDÉPENDANTS ANCRÉS SUR LE BUREAU) */}
       <header className="win11-header">
-        <div>
+        <div
+          className={`desktop-widget ${editWidgetsMode ? 'editable' : ''}`}
+          style={widgetStyle('header')}
+          onMouseDown={(e) => startDragging('header', e)}
+        >
           <div className="win11-kicker">TOI &amp; MOI &nbsp;/&nbsp; NOTRE ESPACE</div>
           <h1 className="win11-headline">
             Un peu de nous,
@@ -525,17 +681,25 @@ export default function App() {
           </h1>
         </div>
 
-        <div className="win11-clock-col">
+        <div
+          className={`win11-clock-col desktop-widget ${editWidgetsMode ? 'editable' : ''}`}
+          style={widgetStyle('clock')}
+          onMouseDown={(e) => startDragging('clock', e)}
+        >
           <div className="win11-clock">{clockText}</div>
           <div className="win11-date">{dateText}</div>
           <div className="win11-tagline">{taglineText}</div>
         </div>
       </header>
 
-      {/* 3. CORPS PRINCIPAL : CARTE MESSAGE COMPACTE + CARTE PHOTO RECTANGULAIRE 16PX + MÉDIA */}
+      {/* 3. CORPS PRINCIPAL : WIDGET MESSAGE + WIDGET PHOTO 16PX + WIDGET MÉDIA */}
       <main className="win11-main">
-        {/* COLONNE GAUCHE : Carte Message Compacte + Liaison auto-masquée */}
-        <section className="left-col">
+        {/* WIDGET MESSAGE DU MATIN */}
+        <section
+          className={`left-col desktop-widget ${editWidgetsMode ? 'editable' : ''}`}
+          style={widgetStyle('morning')}
+          onMouseDown={(e) => startDragging('morning', e)}
+        >
           <div className="mica-card morning-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -618,7 +782,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Bandeau de liaison (s'efface automatiquement dès que l'appareil est relié — correctif Linux v2.2.0) */}
           {!isDeviceLinked && (
             <div
               className="mica-card"
@@ -652,10 +815,13 @@ export default function App() {
           )}
         </section>
 
-        {/* COLONNE DROITE : "LES PHOTOS QUI COMPTENT — Toi, tout simplement." + Lecteur Média */}
+        {/* WIDGETS DROITE : PHOTO 16PX + MÉDIA WINDOWS */}
         <section className="right-col">
-          <div className="mica-card photo-card-v2">
-            {/* En-tête + Sélecteur discret Tous / Moi / Elle */}
+          <div
+            className={`mica-card photo-card-v2 desktop-widget ${editWidgetsMode ? 'editable' : ''}`}
+            style={widgetStyle('photos')}
+            onMouseDown={(e) => startDragging('photos', e)}
+          >
             <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
               <span className="win11-kicker" style={{ fontSize: 10, color: 'var(--win-accent)' }}>
                 LES PHOTOS QUI COMPTENT
@@ -693,10 +859,10 @@ export default function App() {
               })}
             </div>
 
-            {/* Cadre rectangulaire arrondi 16px (Illustration couple dans un cœur OU vos photos) */}
             <div
               className="photo-rect-stage"
               onClick={() => {
+                if (editWidgetsMode) return;
                 if (cardPhotos.length > 1) {
                   setSlideIdx((i) => (i + 1) % cardPhotos.length);
                 } else {
@@ -748,16 +914,17 @@ export default function App() {
             </div>
           </div>
 
-          {/* Mini-Lecteur Média Windows 11 */}
           <div
-            className="mica-card"
+            className={`mica-card desktop-widget ${editWidgetsMode ? 'editable' : ''}`}
             style={{
+              ...widgetStyle('media'),
               padding: '13px 18px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: 12,
             }}
+            onMouseDown={(e) => startDragging('media', e)}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
               <span
@@ -799,7 +966,7 @@ export default function App() {
         </section>
       </main>
 
-      {/* MENU DÉMARRER FLOTTANT CENTRÉ WINDOWS 11 (Reprend l'illustration couple v2.2.0) */}
+      {/* MENU FLOTTANT "TOI & MOI" (invoqué par la pilule ♡, l'icône barre système ou Ctrl+Shift+Espace) */}
       {startMenuOpen && (
         <div className="win11-start-flyout" onClick={(e) => e.stopPropagation()}>
           <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 18 }}>
@@ -890,7 +1057,7 @@ export default function App() {
                   alignItems: 'center',
                 }}
               >
-                <span style={{ fontSize: 11, color: 'var(--win-mint)' }}>● Session Windows 11 · Fluent Mica</span>
+                <span style={{ fontSize: 11, color: 'var(--win-mint)' }}>● Bureau Windows 11 · Toi &amp; moi</span>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button className="pill-btn" onClick={() => launchWinApp('lock', 'Verrouillage')}>
                     🔒 Verrouiller
@@ -905,51 +1072,66 @@ export default function App() {
         </div>
       )}
 
-      {/* BARRE DES TÂCHES CENTRÉE WINDOWS 11 */}
-      <footer className="win11-taskbar" onClick={(e) => e.stopPropagation()}>
-        <div className="tb-group">
-          <span className="pill-btn active" style={{ cursor: 'default' }}>
-            01 &nbsp; Notre espace
-          </span>
-        </div>
-
-        <div className="tb-group" style={{ justifyContent: 'center' }}>
-          <button
-            className="tb-icon start-heart"
-            title="Menu Démarrer Toi & moi"
-            onClick={() => setStartMenuOpen((o) => !o)}
-          >
-            ♡
-          </button>
-          {WIN_PINNED_APPS.map((app) => (
-            <button
-              key={app.id}
-              className="tb-icon"
-              title={app.title}
-              style={{ color: app.color }}
-              onClick={() => launchWinApp(app.id, app.title)}
-            >
-              {app.icon}
-            </button>
-          ))}
-        </div>
-
-        <div className="tb-group" style={{ justifyContent: 'flex-end', fontSize: 12 }}>
-          <button
-            className="pill-btn"
-            onClick={() => {
-              setShowHelpSlides(true);
-              setShowPairingModal(true);
-            }}
-          >
-            ? Aide
-          </button>
-          <div style={{ textAlign: 'right', lineHeight: 1.15, marginLeft: 4 }}>
-            <div style={{ fontWeight: 600 }}>{clockText}</div>
-            <div style={{ fontSize: 10, color: 'var(--win-muted)' }}>{dateText}</div>
+      {/* En mode Shell natif Windows 11 : la vraie barre des tâches Windows 11 est déjà juste en dessous !
+          On affiche simplement une discrète pilule flottante ♡ Menu en bas à gauche. */}
+      {isShellMode ? (
+        <button
+          className={`shell-launcher-fab ${startMenuOpen ? 'open' : ''}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            setStartMenuOpen((o) => !o);
+          }}
+          title="Ouvrir le menu Toi & moi (Ctrl+Shift+Espace)"
+        >
+          <span style={{ color: 'var(--win-accent)', fontWeight: 700, fontSize: 14 }}>♡</span>
+          <span>Toi &amp; moi</span>
+        </button>
+      ) : (
+        <footer className="win11-taskbar" onClick={(e) => e.stopPropagation()}>
+          <div className="tb-group">
+            <span className="pill-btn active" style={{ cursor: 'default' }}>
+              01 &nbsp; Notre espace
+            </span>
           </div>
-        </div>
-      </footer>
+
+          <div className="tb-group" style={{ justifyContent: 'center' }}>
+            <button
+              className="tb-icon start-heart"
+              title="Menu Démarrer Toi & moi"
+              onClick={() => setStartMenuOpen((o) => !o)}
+            >
+              ♡
+            </button>
+            {WIN_PINNED_APPS.map((app) => (
+              <button
+                key={app.id}
+                className="tb-icon"
+                title={app.title}
+                style={{ color: app.color }}
+                onClick={() => launchWinApp(app.id, app.title)}
+              >
+                {app.icon}
+              </button>
+            ))}
+          </div>
+
+          <div className="tb-group" style={{ justifyContent: 'flex-end', fontSize: 12 }}>
+            <button
+              className="pill-btn"
+              onClick={() => {
+                setShowHelpSlides(true);
+                setShowPairingModal(true);
+              }}
+            >
+              ? Aide
+            </button>
+            <div style={{ textAlign: 'right', lineHeight: 1.15, marginLeft: 4 }}>
+              <div style={{ fontWeight: 600 }}>{clockText}</div>
+              <div style={{ fontSize: 10, color: 'var(--win-muted)' }}>{dateText}</div>
+            </div>
+          </div>
+        </footer>
+      )}
 
       {/* MODALE : RELIER NOS APPAREILS + SLIDES D'AIDE ILLUSTRÉS */}
       {showPairingModal && (
