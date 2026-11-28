@@ -38,6 +38,15 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
+from windows_bridge import (
+    default_fluent_palette,
+    generate_and_apply_windows_wallpaper,
+    get_windows_data_dir,
+    get_windows_souvenirs_dir,
+    launch_windows_action,
+    send_windows_toast,
+)
+
 
 FRENCH_DAYS = [
     "Lundi",
@@ -372,10 +381,16 @@ class BabeKdeStateManager:
         pairing_code: str = "TOI-MOI-2711",
         port: int = 8765,
     ) -> None:
-        default_data = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "babe-kde"
+        if os.name == "nt":
+            default_data = get_windows_data_dir()
+            default_souvenirs = get_windows_souvenirs_dir()
+        else:
+            default_data = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "babe-kde"
+            default_souvenirs = Path.home() / "Images" / "Nos souvenirs"
         self.data_dir = Path(data_dir) if data_dir else default_data
-        self.souvenirs_dir = Path(souvenirs_dir) if souvenirs_dir else (Path.home() / "Images" / "Nos souvenirs")
+        self.souvenirs_dir = Path(souvenirs_dir) if souvenirs_dir else default_souvenirs
         self.www_dir = Path(www_dir) if www_dir else (self.data_dir / "www")
+        self.desktop_www_dir = self.data_dir / "desktop-win11"
         self.state_file = self.data_dir / "state.json"
         self.remote_config_file = self.data_dir / "remote_config.json"
         self.port = port
@@ -589,6 +604,8 @@ class BabeKdeStateManager:
             "pendingScheduledMessages": [],
             "favoritePhoto": None,
             "photos": [],
+            "wallpaperMode": "illustration",
+            "palette": default_fluent_palette(),
         }
 
     def _load_or_init_state(self) -> Dict[str, Any]:
@@ -620,6 +637,9 @@ class BabeKdeStateManager:
             tmp_file.replace(self.state_file)
 
     def send_desktop_notification(self, title: str, message: str) -> None:
+        if os.name == "nt":
+            send_windows_toast(title, message)
+            return
         try:
             subprocess.run(
                 ["notify-send", "-a", "Toi & moi", "-i", "emblem-favorite-symbolic", title, message],
@@ -629,6 +649,27 @@ class BabeKdeStateManager:
             )
         except Exception:
             pass
+
+    def apply_wallpaper_mode(self, mode: str) -> Dict[str, Any]:
+        repo_illus = Path(__file__).resolve().parent.parent / "kde-theme" / "wallpapers" / "NotrePetitUnivers" / "contents" / "images" / "3840x2160.png"
+        result = generate_and_apply_windows_wallpaper(
+            mode=mode,
+            photos=self.state.get("photos", []),
+            data_dir=self.data_dir,
+            default_illus_path=repo_illus if repo_illus.is_file() else None,
+        )
+        self.state["wallpaperMode"] = result["mode"]
+        self.state["palette"] = result["palette"]
+        self.save_state()
+        return result
+
+    def toggle_photo_owner(self, photo_id: str) -> Optional[Dict[str, Any]]:
+        for p in self.state.get("photos", []):
+            if p.get("id") == photo_id:
+                p["owner"] = "p2" if p.get("owner") == "p1" else "p1"
+                self.save_state()
+                return p
+        return None
 
     def verify_code(self, candidate: Optional[str]) -> bool:
         # Comparaison en temps constant (anti timing-attack) ; code obligatoire pour tout accès distant
@@ -948,6 +989,22 @@ def create_http_handler(manager: BabeKdeStateManager, rate_limiter: Optional[Aut
                 self._send_json({"ok": False, "error": "Photo introuvable"}, status=404)
                 return
 
+            if route.startswith("/desktop"):
+                rel_d = route[len("/desktop"):].lstrip("/") or "index.html"
+                for base_dir in (
+                    manager.desktop_www_dir,
+                    Path(__file__).resolve().parent.parent / "windows-desktop" / "dist",
+                ):
+                    if base_dir.is_dir():
+                        cand = (base_dir / rel_d).resolve()
+                        if str(cand).startswith(str(base_dir.resolve())) and cand.is_file():
+                            self._serve_static_file(cand)
+                            return
+                        idx = base_dir / "index.html"
+                        if idx.is_file():
+                            self._serve_static_file(idx)
+                            return
+
             if manager.www_dir.is_dir():
                 rel = route.lstrip("/") or "index.html"
                 candidate = (manager.www_dir / rel).resolve()
@@ -1008,6 +1065,28 @@ def create_http_handler(manager: BabeKdeStateManager, rate_limiter: Optional[Aut
                     }
                 )
                 return
+
+            # Endpoints locaux réservés au bureau Windows 11 (actions OS, fond d'écran Win32, bascule J1/J2)
+            if parsed.path in ("/api/windows/launch", "/api/windows/wallpaper", "/api/photos/toggle-owner"):
+                if not self._is_direct_local_request():
+                    self._send_json({"ok": False, "error": "Action réservée au PC local."}, status=403)
+                    return
+                if parsed.path == "/api/windows/launch":
+                    res = launch_windows_action(str(data.get("action", "")), manager.souvenirs_dir)
+                    self._send_json(res, status=200 if res.get("ok") else 400)
+                    return
+                if parsed.path == "/api/windows/wallpaper":
+                    mode = str(data.get("mode", "illustration")).strip().lower()
+                    res = manager.apply_wallpaper_mode(mode)
+                    self._send_json({"ok": True, **res, "state": manager.public_state_payload()})
+                    return
+                if parsed.path == "/api/photos/toggle-owner":
+                    updated = manager.toggle_photo_owner(str(data.get("photoId", "")))
+                    if not updated:
+                        self._send_json({"ok": False, "error": "Photo introuvable"}, status=404)
+                        return
+                    self._send_json({"ok": True, "photo": updated, "state": manager.public_state_payload()})
+                    return
 
             candidate_code = data.get("pairingCode") or self.headers.get("X-Pairing-Code")
             if not self._check_auth_with_rate_limit(candidate_code):

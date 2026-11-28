@@ -15,3 +15,5 @@ mobile/local.properties
 mobile/keystore/
 mobile/*.apk
 *.jks
+windows-desktop/node_modules/
+windows-desktop/dist/
