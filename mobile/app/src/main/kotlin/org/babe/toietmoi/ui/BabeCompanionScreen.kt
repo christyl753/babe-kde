@@ -810,7 +810,7 @@ fun BabeCompanionScreen() {
                                                 }
                                             },
                                             label = { Text("URL du PC ou lien d'invitation") },
-                                            placeholder = { Text("https://goat.tail71beb4.ts.net") },
+                                            placeholder = { Text("https://mon-pc.tailXXXX.ts.net") },
                                             singleLine = true,
                                             shape = RoundedCornerShape(14.dp),
                                             modifier = Modifier.fillMaxWidth(),
