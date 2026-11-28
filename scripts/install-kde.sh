@@ -168,7 +168,7 @@ if "$QDBUS_BIN" org.kde.plasmashell /PlasmaShell >/dev/null 2>&1; then
 
     if command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
         sleep 2
-        plasma-apply-wallpaperimage "$DATA_HOME/wallpapers/NotrePetitUnivers/contents/images/3840x2160.svg" >/dev/null 2>&1 || true
+        plasma-apply-wallpaperimage "$DATA_HOME/wallpapers/NotrePetitUnivers/contents/images/3840x2160.png" >/dev/null 2>&1 || true
     fi
 fi
 

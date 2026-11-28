@@ -135,7 +135,7 @@ PlasmoidItem {
             // 1. COLONNE GAUCHE : "TOI & MOI / NOTRE ESPACE" + "Un peu de nous, partout."
             ColumnLayout {
                 Layout.alignment: Qt.AlignTop
-                Layout.preferredWidth: Math.round(headerRoot.width * 0.28)
+                Layout.preferredWidth: Math.round(headerRoot.width * 0.25)
                 spacing: Math.round(10 * headerRoot.uiScale)
 
                 Text {
@@ -156,21 +156,23 @@ PlasmoidItem {
                 }
             }
 
+            Item { Layout.fillWidth: true }
+
             // 2. CARTE CENTRALE FIGMA : "VOTRE DÉCOR, À CHACUN SA FAÇON — Un fond qui parle de vous."
             Rectangle {
                 Layout.alignment: Qt.AlignTop
-                Layout.fillWidth: true
-                Layout.maximumWidth: Math.round(headerRoot.width * 0.43)
-                Layout.preferredHeight: Math.max(122, Math.round(152 * headerRoot.uiScale))
+                Layout.preferredWidth: Math.max(460, Math.round(headerRoot.width * 0.36))
+                Layout.preferredHeight: Math.max(132, Math.round(154 * headerRoot.uiScale))
                 radius: Math.round(18 * headerRoot.uiScale)
                 color: "#E82D2333"
                 border.color: "#99725366"
                 border.width: 1
+                clip: true
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: Math.round(19 * headerRoot.uiScale)
-                    anchors.rightMargin: Math.round(19 * headerRoot.uiScale)
+                    anchors.leftMargin: Math.round(20 * headerRoot.uiScale)
+                    anchors.rightMargin: Math.round(20 * headerRoot.uiScale)
                     anchors.topMargin: Math.round(14 * headerRoot.uiScale)
                     anchors.bottomMargin: Math.round(13 * headerRoot.uiScale)
                     spacing: Math.round(8 * headerRoot.uiScale)
@@ -178,7 +180,7 @@ PlasmoidItem {
                     Text {
                         text: "VOTRE DÉCOR, À CHACUN SA FAÇON"
                         font.family: "Inter"
-                        font.pixelSize: Math.max(8, Math.round(10 * headerRoot.uiScale))
+                        font.pixelSize: Math.max(9, Math.round(10 * headerRoot.uiScale))
                         font.letterSpacing: 1.3
                         font.weight: Font.DemiBold
                         color: "#DDB6C8"
@@ -187,13 +189,15 @@ PlasmoidItem {
                     Text {
                         text: "Un fond qui parle de vous."
                         font.family: headerRoot.serifFont
-                        font.pixelSize: Math.max(17, Math.round(24 * headerRoot.uiScale))
+                        font.pixelSize: Math.max(18, Math.round(24 * headerRoot.uiScale))
                         color: "#FFF0F5"
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
                     }
 
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: Math.round(8 * headerRoot.uiScale)
+                        spacing: Math.round(10 * headerRoot.uiScale)
 
                         Repeater {
                             model: [
@@ -205,13 +209,15 @@ PlasmoidItem {
                             Rectangle {
                                 readonly property bool selected: headerRoot.activeWallpaperMode === modelData.key
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: Math.max(26, Math.round(32 * headerRoot.uiScale))
+                                Layout.minimumWidth: modeLbl.implicitWidth + 22
+                                Layout.preferredHeight: Math.max(28, Math.round(33 * headerRoot.uiScale))
                                 radius: Math.round(10 * headerRoot.uiScale)
                                 color: selected ? "#EAB5CA" : (modeArea.containsMouse ? "#5B4156" : "#493445")
 
                                 Behavior on color { ColorAnimation { duration: 130 } }
 
                                 Text {
+                                    id: modeLbl
                                     anchors.centerIn: parent
                                     text: modelData.label
                                     font.family: "Inter"
@@ -234,7 +240,7 @@ PlasmoidItem {
                     Text {
                         text: headerRoot.decorHint
                         font.family: "Inter"
-                        font.pixelSize: Math.max(9, Math.round(11 * headerRoot.uiScale))
+                        font.pixelSize: Math.max(10, Math.round(11 * headerRoot.uiScale))
                         color: "#D8C1CE"
                         elide: Text.ElideRight
                         Layout.fillWidth: true

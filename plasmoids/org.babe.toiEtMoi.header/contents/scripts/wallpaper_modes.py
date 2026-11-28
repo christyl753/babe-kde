@@ -105,7 +105,7 @@ def main() -> int:
     explicit_files = [Path(a.replace("file://", "")) for a in sys.argv[2:] if Path(a.replace("file://", "")).is_file()]
     data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
     babe_dir = data_home / "babe-kde"
-    illus_wp = data_home / "wallpapers" / "NotrePetitUnivers" / "contents" / "images" / "3840x2160.svg"
+    illus_wp = data_home / "wallpapers" / "NotrePetitUnivers" / "contents" / "images" / "3840x2160.png"
 
     if mode == "illustration":
         apply_wallpaper(illus_wp)

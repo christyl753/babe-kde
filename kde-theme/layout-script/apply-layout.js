@@ -9,7 +9,7 @@ function snap16(val) {
     return Math.max(16, Math.round(val / 16) * 16);
 }
 
-var wallpaperSvg = "file://" + userDataPath("data") + "/../wallpapers/NotrePetitUnivers/contents/images/3840x2160.svg";
+var wallpaperSvg = "file://" + userDataPath("data") + "/../wallpapers/NotrePetitUnivers/contents/images/3840x2160.png";
 var emptyDesktopDir = "file://" + userDataPath("data") + "/../babe-kde/empty-desktop";
 
 // 1. Nettoyage complet des anciens panneaux (retire aussi l'ancien Kickoff et son raccourci Alt+F1)
