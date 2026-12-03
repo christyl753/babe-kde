@@ -62,6 +62,7 @@ import org.babe.toietmoi.data.AppIconManager
 import org.babe.toietmoi.data.AppIconStyle
 import org.babe.toietmoi.data.BabeApiClient
 import org.babe.toietmoi.data.ConnectionConfig
+import org.babe.toietmoi.data.DeliveryChannel
 import org.babe.toietmoi.data.DesktopState
 
 private val PlumBg = Color(0xFF1D1623)
@@ -115,9 +116,12 @@ fun BabeCompanionScreen() {
     val api = remember { BabeApiClient(context) }
     val scope = rememberCoroutineScope()
 
+    val initialConfig = remember { api.loadConfig() }
     var selectedTab by remember { mutableIntStateOf(0) }
-    var serverUrl by remember { mutableStateOf(api.loadConfig().serverUrl) }
-    var pairingCode by remember { mutableStateOf(api.loadConfig().pairingCode) }
+    var serverUrl by remember { mutableStateOf(initialConfig.serverUrl) }
+    var pairingCode by remember { mutableStateOf(initialConfig.pairingCode) }
+    var supabaseUrl by remember { mutableStateOf(initialConfig.supabaseUrl) }
+    var supabasePublishableKey by remember { mutableStateOf(initialConfig.supabasePublishableKey) }
     var activeIconStyle by remember { mutableStateOf(AppIconManager.currentStyle(context)) }
     var isConnected by remember { mutableStateOf(false) }
     var statusBanner by remember { mutableStateOf("") }
@@ -125,6 +129,13 @@ fun BabeCompanionScreen() {
     var desktopState by remember { mutableStateOf<DesktopState?>(null) }
     var guideSlideIndex by remember { mutableIntStateOf(0) }
     var showManualFields by remember { mutableStateOf(false) }
+
+    fun currentConfig(): ConnectionConfig = ConnectionConfig(
+        serverUrl = serverUrl,
+        pairingCode = pairingCode,
+        supabaseUrl = supabaseUrl,
+        supabasePublishableKey = supabasePublishableKey
+    )
 
     // Onglet Mot du matin
     var messageBody by remember { mutableStateOf("") }
@@ -146,8 +157,9 @@ fun BabeCompanionScreen() {
     }
 
     LaunchedEffect(Unit) {
-        if (serverUrl.isNotBlank()) {
-            val res = api.fetchState(ConnectionConfig(serverUrl, pairingCode))
+        val cfg = currentConfig()
+        if (cfg.serverUrl.isNotBlank() || cfg.hasSupabaseFallback) {
+            val res = api.fetchState(cfg)
             res.onSuccess {
                 desktopState = it
                 isConnected = true
@@ -342,15 +354,19 @@ fun BabeCompanionScreen() {
                                             }
                                             scope.launch {
                                                 isBusy = true
-                                                val cfg = ConnectionConfig(serverUrl, pairingCode)
+                                                val cfg = currentConfig()
                                                 val res = api.sendMorningMessage(
                                                     cfg,
                                                     messageBody,
                                                     scheduledTime,
                                                     deliverImmediately
                                                 )
-                                                res.onSuccess {
-                                                    statusBanner = "Message envoyé sur son bureau KDE ♡"
+                                                res.onSuccess { channel ->
+                                                    statusBanner = if (channel == DeliveryChannel.SUPABASE_CLOUD) {
+                                                        "PC en veille : mot déposé sur le Cloud 24h/24 (livré au réveil) ♡"
+                                                    } else {
+                                                        "Message envoyé sur son bureau KDE ♡"
+                                                    }
                                                     messageBody = ""
                                                     api.fetchState(cfg).onSuccess { desktopState = it }
                                                 }.onFailure {
@@ -487,7 +503,7 @@ fun BabeCompanionScreen() {
                                         }
                                         scope.launch {
                                             isBusy = true
-                                            val cfg = ConnectionConfig(serverUrl, pairingCode)
+                                            val cfg = currentConfig()
                                             val res = api.uploadPhotoFromUri(
                                                 context,
                                                 cfg,
@@ -495,8 +511,12 @@ fun BabeCompanionScreen() {
                                                 photoCaption,
                                                 setAsFavorite
                                             )
-                                            res.onSuccess {
-                                                statusBanner = "Photo envoyée sur son bureau KDE ♡"
+                                            res.onSuccess { channel ->
+                                                statusBanner = if (channel == DeliveryChannel.SUPABASE_CLOUD) {
+                                                    "PC en veille : photo déposée sur le Cloud 24h/24 (livrée au réveil) ♡"
+                                                } else {
+                                                    "Photo envoyée sur son bureau KDE ♡"
+                                                }
                                                 pickedPhotoUri = null
                                                 photoCaption = ""
                                             }.onFailure {
@@ -739,9 +759,16 @@ fun BabeCompanionScreen() {
                                                 .addOnSuccessListener { barcode ->
                                                     val raw = barcode.rawValue?.trim().orEmpty()
                                                     if (raw.isNotEmpty()) {
-                                                        val parsed = api.parseInviteLink(raw, pairingCode)
+                                                        val parsed = api.parseInviteLink(
+                                                            raw,
+                                                            pairingCode,
+                                                            supabaseUrl,
+                                                            supabasePublishableKey
+                                                        )
                                                         serverUrl = parsed.serverUrl
                                                         pairingCode = parsed.pairingCode
+                                                        supabaseUrl = parsed.supabaseUrl
+                                                        supabasePublishableKey = parsed.supabasePublishableKey
                                                         api.saveConfig(parsed)
                                                         scope.launch {
                                                             isBusy = true
@@ -749,7 +776,13 @@ fun BabeCompanionScreen() {
                                                             res.onSuccess {
                                                                 desktopState = it
                                                                 isConnected = true
-                                                                statusBanner = "C'est prêt ! Ton téléphone est relié à son bureau ♡"
+                                                                statusBanner = if (it.isCloudFallback) {
+                                                                    "Relié en mode Cloud 24h/24 (PC en veille) ♡"
+                                                                } else if (parsed.hasSupabaseFallback) {
+                                                                    "C'est prêt ! Relié au PC + Cloud 24h/24 ♡"
+                                                                } else {
+                                                                    "C'est prêt ! Ton téléphone est relié à son bureau ♡"
+                                                                }
                                                                 selectedTab = 0
                                                             }.onFailure { err ->
                                                                 isConnected = false
@@ -797,19 +830,26 @@ fun BabeCompanionScreen() {
                                         )
                                     }
 
-                                    if (showManualFields || serverUrl.isNotBlank()) {
+                                    if (showManualFields || serverUrl.isNotBlank() || supabaseUrl.isNotBlank()) {
                                         OutlinedTextField(
                                             value = serverUrl,
                                             onValueChange = { raw ->
                                                 if (raw.contains("?pair=") || raw.contains("?code=")) {
-                                                    val parsed = api.parseInviteLink(raw, pairingCode)
+                                                    val parsed = api.parseInviteLink(
+                                                        raw,
+                                                        pairingCode,
+                                                        supabaseUrl,
+                                                        supabasePublishableKey
+                                                    )
                                                     serverUrl = parsed.serverUrl
                                                     pairingCode = parsed.pairingCode
+                                                    supabaseUrl = parsed.supabaseUrl
+                                                    supabasePublishableKey = parsed.supabasePublishableKey
                                                 } else {
                                                     serverUrl = raw
                                                 }
                                             },
-                                            label = { Text("URL du PC ou lien d'invitation") },
+                                            label = { Text("URL du PC (Tailscale) ou lien d'invitation") },
                                             placeholder = { Text("https://mon-pc.tailXXXX.ts.net") },
                                             singleLine = true,
                                             shape = RoundedCornerShape(14.dp),
@@ -827,19 +867,52 @@ fun BabeCompanionScreen() {
                                             colors = textFieldColors()
                                         )
 
+                                        OutlinedTextField(
+                                            value = supabaseUrl,
+                                            onValueChange = { supabaseUrl = it },
+                                            label = { Text("Cloud 24h/24 Supabase URL (optionnel)") },
+                                            placeholder = { Text("https://xxxx.supabase.co") },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = textFieldColors()
+                                        )
+
+                                        OutlinedTextField(
+                                            value = supabasePublishableKey,
+                                            onValueChange = { supabasePublishableKey = it },
+                                            label = { Text("Clé publishable Supabase (optionnel)") },
+                                            placeholder = { Text("sb_publishable_...") },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = textFieldColors()
+                                        )
+
                                         Button(
                                             onClick = {
                                                 scope.launch {
                                                     isBusy = true
-                                                    val parsed = api.parseInviteLink(serverUrl, pairingCode)
+                                                    val parsed = api.parseInviteLink(
+                                                        serverUrl,
+                                                        pairingCode,
+                                                        supabaseUrl,
+                                                        supabasePublishableKey
+                                                    )
                                                     serverUrl = parsed.serverUrl
                                                     pairingCode = parsed.pairingCode
+                                                    supabaseUrl = parsed.supabaseUrl
+                                                    supabasePublishableKey = parsed.supabasePublishableKey
                                                     api.saveConfig(parsed)
                                                     val res = api.fetchState(parsed)
                                                     res.onSuccess {
                                                         desktopState = it
                                                         isConnected = true
-                                                        statusBanner = "Connecté au bureau KDE (${it.messageCount} messages, ${it.photoCount} photos) ✓"
+                                                        statusBanner = if (it.isCloudFallback) {
+                                                            "Connecté au Cloud 24h/24 (PC en veille) ✓"
+                                                        } else {
+                                                            "Connecté au bureau KDE (${it.messageCount} messages, ${it.photoCount} photos) ✓"
+                                                        }
                                                         selectedTab = 0
                                                     }.onFailure {
                                                         isConnected = false

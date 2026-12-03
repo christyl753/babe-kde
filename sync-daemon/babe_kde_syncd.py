@@ -36,6 +36,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+from cloud_sync import bridge_from_env, load_env_file
 from urllib.parse import urlparse
 
 
@@ -456,7 +458,19 @@ class BabeKdeStateManager:
 
         if mode == "custom":
             base = (self.remote_config.get("customPublicUrl") or ts_base or lan_base).rstrip("/")
-            return f"{base}/?pair={code}"
+            url = f"{base}/?pair={code}"
+            sb_url = (
+                self.remote_config.get("supabaseUrl") or os.environ.get("SUPABASE_URL", "")
+            ).strip().rstrip("/")
+            sb_key = (
+                self.remote_config.get("supabaseAnonKey") or os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
+            ).strip()
+            if sb_url and sb_key:
+                url += (
+                    f"&sbUrl={urllib.parse.quote(sb_url, safe='')}"
+                    f"&sbKey={urllib.parse.quote(sb_key, safe='')}"
+                )
+            return url
 
         if mode == "supabase":
             hosted = (
@@ -644,6 +658,7 @@ class BabeKdeStateManager:
         sender_note: str = "Un message d'elle, rien que pour toi.",
         scheduled_time: Optional[str] = None,
         deliver_immediately: bool = True,
+        msg_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         now = dt.datetime.now()
         clean_body = body.strip()
@@ -654,7 +669,7 @@ class BabeKdeStateManager:
 
         time_str = scheduled_time.strip() if scheduled_time else now.strftime("%H:%M")
         msg_entry: Dict[str, Any] = {
-            "id": f"msg-{int(time.time() * 1000)}",
+            "id": msg_id or f"msg-{int(time.time() * 1000)}",
             "body": clean_body,
             "senderNote": sender_note.strip() or "Un message d'elle, rien que pour toi.",
             "timeBadge": f"Aujourd'hui · {now.strftime('%H:%M')}" if deliver_immediately else f"Programmé · {time_str}",
@@ -720,19 +735,26 @@ class BabeKdeStateManager:
     def add_photo_from_companion(
         self,
         caption: str,
-        image_data_url: str,
+        image_data_url: str = "",
         set_as_favorite: bool = False,
+        image_bytes: Optional[bytes] = None,
+        image_ext: str = "jpg",
+        photo_id: Optional[str] = None,
     ) -> Dict[str, Any]:
-        if not image_data_url or not image_data_url.startswith("data:image/"):
-            raise ValueError("Image invalide.")
-
         now = dt.datetime.now()
-        photo_id = f"souvenir-{int(time.time() * 1000)}"
-        header, b64_data = image_data_url.split(",", 1)
-        ext = "png" if "png" in header else ("webp" if "webp" in header else "jpg")
+        photo_id = photo_id or f"souvenir-{int(time.time() * 1000)}"
 
-        file_path = self.souvenirs_dir / f"{photo_id}.{ext}"
-        file_path.write_bytes(base64.b64decode(b64_data))
+        if image_bytes:
+            safe_ext = image_ext.lower() if image_ext.lower() in {"jpg", "jpeg", "png", "webp"} else "jpg"
+            file_path = self.souvenirs_dir / f"{photo_id}.{safe_ext}"
+            file_path.write_bytes(image_bytes)
+        elif image_data_url and image_data_url.startswith("data:image/"):
+            header, b64_data = image_data_url.split(",", 1)
+            ext = "png" if "png" in header else ("webp" if "webp" in header else "jpg")
+            file_path = self.souvenirs_dir / f"{photo_id}.{ext}"
+            file_path.write_bytes(base64.b64decode(b64_data))
+        else:
+            raise ValueError("Image invalide.")
         local_path = str(file_path.resolve()).replace("\\", "/")
 
         photo_entry: Dict[str, Any] = {
@@ -1044,6 +1066,8 @@ def create_http_handler(manager: BabeKdeStateManager, rate_limiter: Optional[Aut
 
 
 def main() -> None:
+    load_env_file()
+
     parser = argparse.ArgumentParser(description="Démon local & distant KDE Plasma 6 — Toi & moi")
     parser.add_argument("--port", type=int, default=8765, help="Port HTTP local (API + App Compagnon)")
     parser.add_argument("--pairing-code", type=str, default=os.environ.get("BABE_PAIRING_CODE", "TOI-MOI-2711"))
@@ -1067,6 +1091,10 @@ def main() -> None:
     stop_event = threading.Event()
     start_background_scheduler(manager, stop_event)
 
+    cloud_bridge = bridge_from_env(manager)
+    if cloud_bridge:
+        cloud_bridge.start()
+
     server = ThreadingHTTPServer(("0.0.0.0", args.port), create_http_handler(manager))
     print(f"[babe-kde-syncd] Mode      : {manager.state['pairing'].get('modeLabel')}")
     print(f"[babe-kde-syncd] QR URL    : {manager.state['pairing']['companionUrl']}")
@@ -1077,6 +1105,8 @@ def main() -> None:
         server.serve_forever()
     except KeyboardInterrupt:
         stop_event.set()
+        if cloud_bridge:
+            cloud_bridge.stop()
         manager.tunnel.stop()
         server.server_close()
 

@@ -222,6 +222,73 @@ class TestBabeKdeSyncDaemon(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_supabase_cloud_bridge_sync_and_hybrid_qr(self) -> None:
+        import json
+        from cloud_sync import SupabaseCloudBridge
+
+        patched = []
+        tiny_png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        )
+
+        def fake_http(method: str, url: str, headers: dict, body: bytes | None):
+            self.assertEqual(headers.get("apikey"), "sb_secret_test")
+            if method == "POST" and "/rest/v1/couples" in url:
+                return 201, b""
+            if method == "GET" and "/rest/v1/couples" in url:
+                return 200, json.dumps([{"id": "couple-uuid-1"}]).encode()
+            if method == "GET" and "/rest/v1/morning_messages" in url:
+                return 200, json.dumps([
+                    {
+                        "id": "m-1",
+                        "body": "Coucou depuis le cloud 24h/24 !",
+                        "sender_note": "Écrit pendant que ton PC était éteint.",
+                        "scheduled_time": "08:00",
+                        "deliver_immediately": True,
+                    }
+                ]).encode()
+            if method == "GET" and "/rest/v1/album_photos" in url:
+                return 200, json.dumps([
+                    {
+                        "id": "p-1",
+                        "storage_path": "couple-uuid-1/photo.png",
+                        "caption": "Souvenir cloud",
+                        "is_menu_cover": True,
+                    }
+                ]).encode()
+            if method == "GET" and "/storage/v1/object/souvenirs/" in url:
+                return 200, tiny_png
+            if method == "PATCH":
+                patched.append(url)
+                return 204, b""
+            return 404, b"{}"
+
+        bridge = SupabaseCloudBridge(
+            self.manager,
+            supabase_url="https://demo.supabase.co",
+            secret_key="sb_secret_test",
+            http_call=fake_http,
+        )
+        res = bridge.sync_once()
+        self.assertEqual(res["messages"], 1)
+        self.assertEqual(res["photos"], 1)
+        self.assertEqual(len(patched), 2)
+        self.assertEqual(self.manager.state["latestMessage"]["body"], "Coucou depuis le cloud 24h/24 !")
+        self.assertTrue(any(p["id"] == "cloud-p-1" for p in self.manager.state["photos"]))
+
+        # QR Code hybride : mode custom (Tailscale) + fallback Supabase
+        pairing = self.manager.configure_remote_instance(
+            {
+                "mode": "custom",
+                "customPublicUrl": "https://pc-demo.tail1234.ts.net",
+                "supabaseUrl": "https://demo.supabase.co",
+                "supabaseAnonKey": "sb_publishable_demo123",
+            }
+        )
+        self.assertIn("https://pc-demo.tail1234.ts.net/?pair=", pairing["companionUrl"])
+        self.assertIn("sbUrl=https%3A%2F%2Fdemo.supabase.co", pairing["companionUrl"])
+        self.assertIn("sbKey=sb_publishable_demo123", pairing["companionUrl"])
+
 
 if __name__ == "__main__":
     unittest.main()

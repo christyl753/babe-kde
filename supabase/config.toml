@@ -1,0 +1,6 @@
+project_id = "babe-kde"
+
+# L'Edge Function `companion-api` est appelée par l'app Android / PWA avec la clé publishable
+# (auth: 'publishable' via @supabase/server), pas avec un JWT utilisateur.
+[functions.companion-api]
+verify_jwt = false

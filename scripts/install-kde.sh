@@ -108,7 +108,8 @@ echo "  ✓ Application mobile prête sur le port 8765"
 
 # 6. Démon local babe-kde-syncd (API + Serveur PWA + Planificateur 07:30)
 cp -f "$REPO_ROOT/sync-daemon/babe_kde_syncd.py" "$BABE_DIR/bin/babe_kde_syncd.py"
-chmod +x "$BABE_DIR/bin/babe_kde_syncd.py"
+cp -f "$REPO_ROOT/sync-daemon/cloud_sync.py" "$BABE_DIR/bin/cloud_sync.py"
+chmod +x "$BABE_DIR/bin/babe_kde_syncd.py" "$BABE_DIR/bin/cloud_sync.py"
 
 PAIR_CODE="${BABE_PAIRING_CODE:-TOI-MOI-2711}"
 python3 - <<EOF

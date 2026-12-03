@@ -11,8 +11,8 @@ android {
     applicationId = "org.babe.toietmoi"
     minSdk = 26
     targetSdk = 36
-    versionCode = 2
-    versionName = "2.4.0"
+    versionCode = 3
+    versionName = "2.5.0"
   }
 
   signingConfigs {
